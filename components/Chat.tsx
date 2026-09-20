@@ -1,0 +1,235 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { agentReply, loadChat, persistChat, ApiMsg, DisplayMsg } from '@/lib/chat';
+import { createListener, speak, cancelSpeech, voiceSupported, ensureVoices, Listener } from '@/lib/voice';
+
+type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+const SUGGESTIONS = [
+  'Remind me to take out the trash tomorrow at 7am',
+  "What's on my list today?",
+  'Remember that my dentist is Dr. Chen',
+];
+
+export default function Chat() {
+  const [messages, setMessages] = useState<DisplayMsg[]>([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoiceState>('idle');
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const apiHistory = useRef<ApiMsg[]>([]);
+  const voiceOnRef = useRef(false);
+  const listenerRef = useRef<Listener | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMessages(loadChat());
+  }, []);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, voiceState]);
+
+  useEffect(
+    () => () => {
+      voiceOnRef.current = false;
+      try {
+        listenerRef.current?.abort();
+      } catch {
+        /* noop */
+      }
+      cancelSpeech();
+    },
+    []
+  );
+
+  function pushDisplay(role: 'user' | 'assistant', text: string) {
+    setMessages((prev) => persistChat([...prev, { role, text }]));
+  }
+
+  async function runTurn(text: string): Promise<string> {
+    pushDisplay('user', text);
+    setBusy(true);
+    setNotice(null);
+    try {
+      const { reply, history } = await agentReply(apiHistory.current, text);
+      apiHistory.current = history;
+      const finalText = reply || "I'm here — what do you need?";
+      pushDisplay('assistant', finalText);
+      return finalText;
+    } catch (e: any) {
+      const msg = String((e && e.message) || 'Something went wrong.');
+      setNotice(msg);
+      const fallback = 'Sorry — I ran into a problem. Try again in a moment.';
+      pushDisplay('assistant', fallback);
+      return fallback;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendText() {
+    const text = input.trim();
+    if (!text || busy) return;
+    setInput('');
+    await runTurn(text);
+  }
+
+  async function voiceLoop() {
+    await ensureVoices();
+    // Ask for notification permission so due reminders can alert while chatting.
+    try {
+      if ('Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+    } catch {
+      /* noop */
+    }
+    while (voiceOnRef.current) {
+      setVoiceState('listening');
+      const listener = createListener({ timeoutMs: 25000 });
+      listenerRef.current = listener;
+      const text = await listener.promise;
+      listenerRef.current = null;
+      if (!voiceOnRef.current) break;
+      if (!text) continue; // heard nothing — keep listening
+      setVoiceState('thinking');
+      let reply = '';
+      try {
+        reply = await runTurn(text);
+      } catch {
+        reply = 'Sorry, I had trouble with that.';
+      }
+      if (!voiceOnRef.current) break;
+      if (reply) {
+        setVoiceState('speaking');
+        await speak(reply);
+      }
+    }
+    setVoiceState('idle');
+  }
+
+  function startVoice() {
+    if (!voiceSupported()) {
+      setNotice('VOICE_UNSUPPORTED');
+      return;
+    }
+    voiceOnRef.current = true;
+    setVoiceOn(true);
+    setNotice(null);
+    voiceLoop();
+  }
+
+  function stopVoice() {
+    voiceOnRef.current = false;
+    setVoiceOn(false);
+    try {
+      listenerRef.current?.abort();
+    } catch {
+      /* noop */
+    }
+    listenerRef.current = null;
+    cancelSpeech();
+    setVoiceState('idle');
+  }
+
+  const voiceActive = voiceState !== 'idle';
+  const orbLabel =
+    voiceState === 'listening'
+      ? 'Listening…'
+      : voiceState === 'thinking'
+        ? 'Thinking…'
+        : voiceState === 'speaking'
+          ? 'Speaking… tap to interrupt'
+          : 'Tap to talk';
+
+  return (
+    <div className="chat">
+      {notice === 'NO_API_KEY' && (
+        <div className="notice">
+          <strong>One-time setup needed.</strong>
+          <p>
+            Add your <code>OPENAI_API_KEY</code> as an environment variable wherever this app is hosted (Vercel → Project
+            Settings → Environment Variables), then redeploy. See the README for the 2-minute setup.
+          </p>
+        </div>
+      )}
+      {notice === 'VOICE_UNSUPPORTED' && (
+        <div className="notice">
+          <strong>Voice needs Chrome.</strong>
+          <p>
+            The microphone only works in Chrome or Edge (including Chrome on Android) over a secure connection. You can
+            still type below.
+          </p>
+        </div>
+      )}
+      {notice && notice !== 'NO_API_KEY' && notice !== 'VOICE_UNSUPPORTED' && <div className="notice">{notice}</div>}
+
+      <div className="messages">
+        {messages.length === 0 && (
+          <div className="empty">
+            <div className="empty-orb" aria-hidden />
+            <h2>Hey, I&apos;m Remember.</h2>
+            <p>Your AI secretary. Talk to me or type — I&apos;ll keep track of reminders and things you want to remember.</p>
+            <div className="chips">
+              {SUGGESTIONS.map((s) => (
+                <button key={s} className="chip" onClick={() => runTurn(s)} disabled={busy}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <div key={i} className={`msg ${m.role}`}>
+            <div className="bubble">{m.text}</div>
+          </div>
+        ))}
+        {busy && !voiceActive && (
+          <div className="msg assistant">
+            <div className="bubble typing">
+              <span />
+              <span />
+              <span />
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      <div className={`voice-panel ${voiceActive ? 'open' : ''}`}>
+        <button
+          className={`orb ${voiceState}`}
+          onClick={() => (voiceActive ? stopVoice() : startVoice())}
+          aria-label={voiceActive ? 'Stop voice chat' : 'Start voice chat'}
+        >
+          {voiceActive ? <span className="stop-icon" /> : <span className="mic-icon" aria-hidden>🎙</span>}
+        </button>
+        <div className="orb-label">{orbLabel}</div>
+        {voiceActive && (
+          <button className="text-btn" onClick={stopVoice}>
+            End voice chat
+          </button>
+        )}
+      </div>
+
+      <div className="composer">
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') sendText();
+          }}
+          placeholder="Type a message…"
+          aria-label="Type a message"
+        />
+        <button className="send-btn" onClick={sendText} disabled={busy || !input.trim()} aria-label="Send">
+          ↑
+        </button>
+      </div>
+    </div>
+  );
+}
