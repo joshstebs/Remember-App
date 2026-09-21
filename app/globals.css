@@ -534,3 +534,99 @@ body {
   text-transform: uppercase;
   letter-spacing: 1px;
 }
+
+/* ---- calendar buttons ---- */
+.rem-cal {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.cal-btn {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cal-btn:hover {
+  border-color: var(--accent);
+}
+
+/* ---- sync bar ---- */
+.sync-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+.sync-link {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 200px;
+}
+.sync-link input {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.sync-on {
+  font-size: 13px;
+  font-weight: 600;
+}
+.sync-id {
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.sync-msg {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 4px 0 8px;
+}
+.text-btn.danger {
+  color: #f87171;
+}
+
+/* ---- push bell ---- */
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.push-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.push-bell {
+  background: none;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px;
+  opacity: 0.55;
+}
+.push-bell.active {
+  opacity: 1;
+}
+.push-bell:disabled {
+  cursor: default;
+}
+span.push-bell {
+  cursor: default;
+}

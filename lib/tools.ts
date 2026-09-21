@@ -2,6 +2,8 @@
 // Tools run in the browser against localStorage so reminders stay on-device.
 
 import { addReminder, loadReminders, toggleReminder, deleteReminder } from './store';
+import { pushSync, recordDeletion } from './sync';
+import { googleCalendarUrl } from './calendar';
 
 export const TOOL_DEFS: any[] = [
   {
@@ -70,6 +72,21 @@ export const TOOL_DEFS: any[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'calendar_link',
+      description:
+        'Get a Google Calendar "add event" link for an existing reminder, so the user can put it on their calendar. Call with the reminder id from create_reminder (or list_reminders) and share the returned URL with the user.',
+      parameters: {
+        type: 'object',
+        properties: {
+          reminderId: { type: 'string', description: 'The id of the reminder.' },
+        },
+        required: ['reminderId'],
+      },
+    },
+  },
 ];
 
 function findByIdOrTitle(id?: string, title?: string) {
@@ -103,6 +120,7 @@ export function executeTool(name: string, args: any): any {
         dueAt = isNaN(d.getTime()) ? null : d.toISOString();
       }
       const r = addReminder({ title: args.title.trim(), dueAt, notes: args.notes });
+      void pushSync();
       return { ok: true, reminder: summarize(r) };
     }
     case 'list_reminders': {
@@ -129,6 +147,7 @@ export function executeTool(name: string, args: any): any {
       if (!hit) return { ok: false, error: 'No matching reminder found.' };
       if (hit.ambiguous) return { ok: false, error: 'Multiple matches — ask which one.', matches: hit.ambiguous };
       toggleReminder(hit.id);
+      void pushSync();
       return { ok: true, completed: summarize({ ...hit, done: true }) };
     }
     case 'delete_reminder': {
@@ -136,7 +155,18 @@ export function executeTool(name: string, args: any): any {
       if (!hit) return { ok: false, error: 'No matching reminder found.' };
       if (hit.ambiguous) return { ok: false, error: 'Multiple matches — ask which one.', matches: hit.ambiguous };
       deleteReminder(hit.id);
+      recordDeletion(hit.id);
+      void pushSync();
       return { ok: true, deleted: hit.title };
+    }
+    case 'calendar_link': {
+      const r = loadReminders().find((x) => x.id === args?.reminderId);
+      if (!r) return { ok: false, error: 'Reminder not found.' };
+      return {
+        ok: true,
+        url: googleCalendarUrl(r),
+        hint: 'Share this Google Calendar link with the user. The Reminders tab also has a one-tap Google Calendar button and an .ics download on every reminder.',
+      };
     }
     default:
       return { ok: false, error: `Unknown tool: ${name}` };

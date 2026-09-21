@@ -7,6 +7,7 @@ export interface Reminder {
   notes?: string;
   done: boolean;
   createdAt: string;
+  updatedAt: string; // ISO 8601 — bumped on every change (used by sync merge)
   notified?: boolean;
 }
 
@@ -21,10 +22,19 @@ export function loadReminders(): Reminder[] {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
+    if (!Array.isArray(arr)) return [];
+    // Migrate older reminders that lack updatedAt.
+    return arr.map((r: any) => ({
+      ...r,
+      updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt || new Date().toISOString(),
+    }));
   } catch {
     return [];
   }
+}
+
+export function saveReminders(all: Reminder[]): Reminder[] {
+  return persist(all);
 }
 
 function persist(all: Reminder[]): Reminder[] {
@@ -46,13 +56,15 @@ export function notifyChanged(): void {
 
 export function addReminder(input: { title: string; dueAt?: string | null; notes?: string }): Reminder {
   const all = loadReminders();
+  const nowIso = new Date().toISOString();
   const r: Reminder = {
     id: uid(),
     title: input.title,
     dueAt: input.dueAt || null,
     notes: input.notes,
     done: false,
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
   };
   all.push(r);
   persist(all);
@@ -61,7 +73,8 @@ export function addReminder(input: { title: string; dueAt?: string | null; notes
 }
 
 export function toggleReminder(id: string): Reminder[] {
-  const all = loadReminders().map((r) => (r.id === id ? { ...r, done: !r.done } : r));
+  const nowIso = new Date().toISOString();
+  const all = loadReminders().map((r) => (r.id === id ? { ...r, done: !r.done, updatedAt: nowIso } : r));
   persist(all);
   notifyChanged();
   return all;

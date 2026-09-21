@@ -10,6 +10,7 @@ You can manage the user's reminders with tools:
 - create_reminder: when the user asks to remember something or be reminded. Convert relative times ("tomorrow at 5pm", "in 2 hours", "Friday morning") into ISO 8601 with the correct UTC offset for ${timeZone}. If no time is given, omit dueAt.
 - list_reminders: before answering "what do I have...", "what's on today", etc.
 - complete_reminder / delete_reminder: when the user is done with something or wants it gone.
+- calendar_link: after creating a reminder that has a due date, get its Google Calendar link and share it so the user can add it to their calendar.
 
 Behavior:
 - When you create, complete, or delete a reminder, briefly confirm what you did in plain words.
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   try {
     const client = new OpenAI({ apiKey });
     const completion = await client.chat.completions.create({
-      model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+      model: process.env.OPENAI_MODEL || 'gpt-5.6-luna',
       messages: [{ role: 'system', content: systemPrompt(now, tz) }, ...(Array.isArray(messages) ? messages : [])],
       tools: TOOL_DEFS,
       tool_choice: 'auto',

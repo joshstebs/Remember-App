@@ -39,15 +39,33 @@ That's it — full voice conversation from your home screen.
 ## Notes
 
 - The app needs `OPENAI_API_KEY` set on the server. Without it you'll see a setup notice in the chat.
+- The AI model defaults to `gpt-5.6-luna` (cheap, supports tool calling); override with `OPENAI_MODEL`.
 - Voice recognition/synthesis is done by the browser (Web Speech API). Quality depends on the device; on Android Chrome it uses Google's voices.
-- Notifications for due reminders fire while the app/tab is open. True background push is on the roadmap.
+- Notifications for due reminders fire while the app/tab is open. For true background push, set up Web Push + the cron job below.
+
+## Integrations
+
+### Google Calendar
+Every reminder has a **🗓️ Google Calendar** button (opens a pre-filled "add event" link, no sign-in needed by the app) and an **⬇️ .ics** download for Apple/Outlook calendars. In chat, ask the secretary to add something with a date and it will offer the calendar link.
+
+### Push notifications (Web Push)
+1. Generate VAPID keys: `node scripts/gen-vapid.mjs`
+2. Add to env: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (public), `VAPID_PRIVATE_KEY` (private), `VAPID_SUBJECT=mailto:you@example.com`.
+3. Tap the 🔔 bell in the app header to subscribe, then **Test** to verify.
+4. For background delivery when the app is closed: connect Vercel KV (see below) and keep the `vercel.json` cron — every 15 minutes `/api/push/check-due` pushes due reminders to subscribed devices. Set `CRON_SECRET` in env (Vercel auto-provides it for cron jobs).
+
+### Cross-device sync
+1. Connect Vercel KV: Vercel dashboard → Storage → Create → **KV**, then connect it to the project (provides `KV_REST_API_URL` / `KV_REST_API_TOKEN`).
+2. In the Reminders tab tap **🔄 Enable cross-device sync** — you'll get a sync ID.
+3. On the other device, paste that ID into **Link** and the lists merge (per-reminder newest-wins; deletions are preserved).
+4. Without KV configured, sync/push APIs run on in-memory storage — fine for local testing, but data is lost on redeploy.
+
+Privacy note: synced reminders are stored as-is in your own KV store so the server can check due dates for push. If you'd rather keep everything on-device, just don't enable sync.
 
 ## Roadmap ideas
 
-- Server database (multi-device sync)
-- Background push notifications
-- Calendar integration
 - Choice of AI provider / voice
+- Native share-target integration
 
 ## Project structure
 
@@ -56,15 +74,26 @@ app/
   page.tsx            Tab shell (Chat / Reminders) + due-reminder checker
   layout.tsx          Metadata, PWA manifest, service worker registration
   globals.css         All styles (dark, mobile-first)
-  api/chat/route.ts   OpenAI proxy with function calling
+  api/chat/route.ts   OpenAI proxy with function calling (gpt-5.6-luna default)
+  api/sync/route.ts   Cross-device sync storage (merge by updatedAt)
+  api/push/subscribe|unsubscribe|test|check-due   Web Push endpoints
 components/
   Chat.tsx            Chat UI + voice-mode state machine
-  Reminders.tsx       Reminder list + manual add form
+  Reminders.tsx       Reminder list + manual add form + calendar buttons + sync UI
+  PushBell.tsx        Push subscribe toggle in the header
 lib/
   voice.ts            Speech recognition + synthesis helpers
   chat.ts             Agentic loop (API call → run tools → repeat)
-  tools.ts            Reminder tool definitions + local execution
+  tools.ts            Reminder + calendar-link tool definitions + local execution
   store.ts            localStorage reminder store
+  calendar.ts         Google Calendar links + .ics download
+  sync.ts             Sync client (ID, push/pull/merge, tombstones)
+  push.ts             Push client (subscribe/unsubscribe/test)
+  kv.ts               Server storage (Vercel KV or in-memory fallback)
+  webpush.ts          Server Web Push sender (VAPID)
 public/
-  manifest.webmanifest, sw.js, icons/
+  manifest.webmanifest, sw.js (incl. push handlers), icons/
+scripts/
+  gen-vapid.mjs       Generate VAPID keys for Web Push
+vercel.json           Cron: /api/push/check-due every 15 min
 ```

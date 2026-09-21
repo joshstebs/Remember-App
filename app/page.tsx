@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Chat from '@/components/Chat';
 import Reminders from '@/components/Reminders';
+import PushBell from '@/components/PushBell';
 import { loadReminders, markNotified } from '@/lib/store';
 
 export default function Home() {
@@ -36,14 +37,17 @@ export default function Home() {
           <span className="brand-dot" aria-hidden />
           <h1>Remember</h1>
         </div>
-        <nav className="tabs" aria-label="Sections">
-          <button className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}>
-            Chat
-          </button>
-          <button className={tab === 'reminders' ? 'active' : ''} onClick={() => setTab('reminders')}>
-            Reminders
-          </button>
-        </nav>
+        <div className="top-right">
+          <nav className="tabs" aria-label="Sections">
+            <button className={tab === 'chat' ? 'active' : ''} onClick={() => setTab('chat')}>
+              Chat
+            </button>
+            <button className={tab === 'reminders' ? 'active' : ''} onClick={() => setTab('reminders')}>
+              Reminders
+            </button>
+          </nav>
+          <PushBell />
+        </div>
       </header>
       <main className="main">{tab === 'chat' ? <Chat /> : <Reminders />}</main>
     </div>
