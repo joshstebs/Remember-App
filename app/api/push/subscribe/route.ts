@@ -32,5 +32,5 @@ export async function POST(req: Request) {
     entry,
   ];
   await sSet(key, rec);
-  return Response.json({ ok: true, storage: storageKind });
+  return Response.json({ ok: true, storage: storageKind() });
 }

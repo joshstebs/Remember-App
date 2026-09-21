@@ -1,8 +1,10 @@
 // Server-side storage for sync + push subscriptions.
-// Uses Vercel KV (Upstash) when KV_REST_API_URL / KV_REST_API_TOKEN are set.
-// Otherwise falls back to in-memory (dev only — data is lost on redeploy).
+// Works with either:
+//   - Vercel KV:            KV_REST_API_URL / KV_REST_API_TOKEN
+//   - Upstash Redis (Vercel Marketplace): UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN
+// Falls back to in-memory when nothing is configured (dev only — lost on redeploy).
 
-import { kv as vercelKv } from '@vercel/kv';
+import { createClient } from '@vercel/kv';
 import type { Reminder } from './store';
 
 export interface PushSubscriptionJSON {
@@ -22,37 +24,51 @@ export interface SyncRecord {
   subscriptions: StoredSubscription[];
 }
 
-const useKv = !!process.env.KV_REST_API_URL && !!process.env.KV_REST_API_TOKEN;
+type KvClient = ReturnType<typeof createClient>;
+
+let client: KvClient | null | undefined;
+
+function getClient(): KvClient | null {
+  if (client !== undefined) return client;
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  client = url && token ? createClient({ url, token }) : null;
+  return client;
+}
+
 const mem = new Map<string, unknown>();
 
-export const storageKind = useKv ? 'kv' : 'memory';
+export function storageKind(): 'kv' | 'memory' {
+  return getClient() ? 'kv' : 'memory';
+}
 
 export async function sGet<T>(key: string): Promise<T | null> {
-  if (useKv) {
-    const v = await vercelKv.get<T>(key);
-    return v ?? null;
-  }
+  const kv = getClient();
+  if (kv) return (await kv.get<T>(key)) ?? null;
   return (mem.get(key) as T) ?? null;
 }
 
 export async function sSet(key: string, value: unknown): Promise<void> {
-  if (useKv) {
-    await vercelKv.set(key, value);
+  const kv = getClient();
+  if (kv) {
+    await kv.set(key, value);
     return;
   }
   mem.set(key, value);
 }
 
 export async function sDel(key: string): Promise<void> {
-  if (useKv) {
-    await vercelKv.del(key);
+  const kv = getClient();
+  if (kv) {
+    await kv.del(key);
     return;
   }
   mem.delete(key);
 }
 
 export async function sKeys(pattern: string): Promise<string[]> {
-  if (useKv) return vercelKv.keys(pattern);
+  const kv = getClient();
+  if (kv) return kv.keys(pattern);
   const re = new RegExp('^' + pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
   return [...mem.keys()].filter((k) => re.test(k));
 }
