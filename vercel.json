@@ -1,1 +1,1 @@
-{"crons":[{"path":"/api/push/check-due","schedule":"*/15 * * * *"}],"framework":"nextjs"}
+{"crons":[{"path":"/api/push/check-due","schedule":"0 13 * * *"}],"framework":"nextjs"}
