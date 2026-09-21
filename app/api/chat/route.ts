@@ -43,6 +43,8 @@ export async function POST(req: Request) {
       messages: [{ role: 'system', content: systemPrompt(now, tz) }, ...(Array.isArray(messages) ? messages : [])],
       tools: TOOL_DEFS,
       tool_choice: 'auto',
+      // gpt-5.6-luna rejects function tools on /v1/chat/completions unless reasoning is off
+      reasoning_effort: 'none',
     });
     const msg: any = completion.choices[0]?.message || {};
     return Response.json({
