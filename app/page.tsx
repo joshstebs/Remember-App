@@ -4,30 +4,24 @@ import { useEffect, useState } from 'react';
 import Chat from '@/components/Chat';
 import Reminders from '@/components/Reminders';
 import PushBell from '@/components/PushBell';
-import { loadReminders, markNotified } from '@/lib/store';
+import { checkDueLocal } from '@/lib/dueCheck';
 
 export default function Home() {
   const [tab, setTab] = useState<'chat' | 'reminders'>('chat');
 
   useEffect(() => {
-    const check = () => {
-      const now = new Date();
-      for (const r of loadReminders()) {
-        if (!r.done && !r.notified && r.dueAt && new Date(r.dueAt) <= now) {
-          markNotified(r.id);
-          if ('Notification' in window && Notification.permission === 'granted') {
-            try {
-              new Notification('Remember', { body: r.title });
-            } catch {
-              /* noop */
-            }
-          }
-        }
-      }
+    // Foreground due-reminder check (the server cron only runs daily on the
+    // Hobby plan): on mount, when the tab becomes visible, and every 60s.
+    void checkDueLocal();
+    const t = setInterval(() => void checkDueLocal(), 60000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void checkDueLocal();
     };
-    check();
-    const t = setInterval(check, 30000);
-    return () => clearInterval(t);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   return (

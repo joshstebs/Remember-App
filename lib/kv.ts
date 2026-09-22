@@ -24,6 +24,33 @@ export interface SyncRecord {
   subscriptions: StoredSubscription[];
 }
 
+/**
+ * Thrown when server storage is accessed in production without any KV
+ * backend configured. The in-memory fallback is a dev convenience only —
+ * on Vercel each request may hit a fresh instance, so silently falling back
+ * would lose sync data and push subscriptions.
+ */
+export class StorageNotConfiguredError extends Error {
+  constructor() {
+    super(
+      'Server storage is not configured. Set one of these env var pairs in your hosting dashboard and redeploy: ' +
+        'KV_REST_API_URL + KV_REST_API_TOKEN (Vercel KV), or ' +
+        'UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (Upstash Redis / Vercel Marketplace).'
+    );
+    this.name = 'StorageNotConfiguredError';
+  }
+}
+
+export function isStorageNotConfigured(e: unknown): e is StorageNotConfiguredError {
+  return e instanceof StorageNotConfiguredError;
+}
+
+/** Shared 503 response for API routes when storage isn't configured. */
+export function storageMissingResponse(): Response {
+  const detail = new StorageNotConfiguredError().message;
+  return Response.json({ error: 'SYNC_STORAGE_MISSING', detail }, { status: 503 });
+}
+
 type KvClient = ReturnType<typeof createClient>;
 
 let client: KvClient | null | undefined;
@@ -38,17 +65,25 @@ function getClient(): KvClient | null {
 
 const mem = new Map<string, unknown>();
 
+function requireStorage(): void {
+  if (!getClient() && process.env.NODE_ENV === 'production') {
+    throw new StorageNotConfiguredError();
+  }
+}
+
 export function storageKind(): 'kv' | 'memory' {
   return getClient() ? 'kv' : 'memory';
 }
 
 export async function sGet<T>(key: string): Promise<T | null> {
+  requireStorage();
   const kv = getClient();
   if (kv) return (await kv.get<T>(key)) ?? null;
   return (mem.get(key) as T) ?? null;
 }
 
 export async function sSet(key: string, value: unknown): Promise<void> {
+  requireStorage();
   const kv = getClient();
   if (kv) {
     await kv.set(key, value);
@@ -58,6 +93,7 @@ export async function sSet(key: string, value: unknown): Promise<void> {
 }
 
 export async function sDel(key: string): Promise<void> {
+  requireStorage();
   const kv = getClient();
   if (kv) {
     await kv.del(key);
@@ -67,6 +103,7 @@ export async function sDel(key: string): Promise<void> {
 }
 
 export async function sKeys(pattern: string): Promise<string[]> {
+  requireStorage();
   const kv = getClient();
   if (kv) return kv.keys(pattern);
   const re = new RegExp('^' + pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');

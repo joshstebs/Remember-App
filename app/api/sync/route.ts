@@ -1,7 +1,7 @@
 // Cross-device sync storage. No accounts: the sync ID in the request is the key.
 // Server merges per-reminder by updatedAt; deletions win via tombstones.
 
-import { sGet, sSet, sDel, syncKey, type SyncRecord } from '@/lib/kv';
+import { sGet, sSet, sDel, syncKey, isStorageNotConfigured, storageMissingResponse, type SyncRecord } from '@/lib/kv';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,9 +41,14 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
 export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get('id');
   if (!id) return Response.json({ error: 'Missing id.' }, { status: 400 });
-  const rec = await sGet<SyncRecord>(syncKey(id));
-  if (!rec) return Response.json({ error: 'Not found.' }, { status: 404 });
-  return Response.json(rec);
+  try {
+    const rec = await sGet<SyncRecord>(syncKey(id));
+    if (!rec) return Response.json({ error: 'Not found.' }, { status: 404 });
+    return Response.json(rec);
+  } catch (e) {
+    if (isStorageNotConfigured(e)) return storageMissingResponse();
+    throw e;
+  }
 }
 
 export async function PUT(req: Request) {
@@ -56,16 +61,26 @@ export async function PUT(req: Request) {
   const id = typeof body?.id === 'string' ? body.id.trim() : '';
   if (!id) return Response.json({ error: 'Missing id.' }, { status: 400 });
   if (!Array.isArray(body?.reminders)) return Response.json({ error: 'Missing reminders.' }, { status: 400 });
-  const key = syncKey(id);
-  const existing = (await sGet<SyncRecord>(key)) || emptyRecord();
-  const next = merge(existing, { reminders: body.reminders, deleted: body.deleted, updatedAt: body.updatedAt });
-  await sSet(key, next);
-  return Response.json({ ok: true });
+  try {
+    const key = syncKey(id);
+    const existing = (await sGet<SyncRecord>(key)) || emptyRecord();
+    const next = merge(existing, { reminders: body.reminders, deleted: body.deleted, updatedAt: body.updatedAt });
+    await sSet(key, next);
+    return Response.json({ ok: true });
+  } catch (e) {
+    if (isStorageNotConfigured(e)) return storageMissingResponse();
+    throw e;
+  }
 }
 
 export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get('id');
   if (!id) return Response.json({ error: 'Missing id.' }, { status: 400 });
-  await sDel(syncKey(id));
-  return Response.json({ ok: true });
+  try {
+    await sDel(syncKey(id));
+    return Response.json({ ok: true });
+  } catch (e) {
+    if (isStorageNotConfigured(e)) return storageMissingResponse();
+    throw e;
+  }
 }

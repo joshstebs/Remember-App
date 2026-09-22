@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { agentReply, loadChat, persistChat, ApiMsg, DisplayMsg } from '@/lib/chat';
 import { createListener, speak, cancelSpeech, voiceSupported, ensureVoices, Listener } from '@/lib/voice';
-
-type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
+import { voiceReducer } from '@/lib/voiceMachine';
 
 const SUGGESTIONS = [
   'Remind me to take out the trash tomorrow at 7am',
@@ -17,7 +16,8 @@ export default function Chat() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
-  const [voiceState, setVoiceState] = useState<VoiceState>('idle');
+  const [voiceState, dispatchVoice] = useReducer(voiceReducer, 'idle');
+  const [ended, setEnded] = useState(false); // transient "Voice chat ended" announcement
   const [notice, setNotice] = useState<string | null>(null);
 
   const apiHistory = useRef<ApiMsg[]>([]);
@@ -89,27 +89,35 @@ export default function Chat() {
       /* noop */
     }
     while (voiceOnRef.current) {
-      setVoiceState('listening');
+      dispatchVoice('START'); // idle -> listening; no-op on later turns (already listening)
       const listener = createListener({ timeoutMs: 25000 });
       listenerRef.current = listener;
       const text = await listener.promise;
       listenerRef.current = null;
       if (!voiceOnRef.current) break;
-      if (!text) continue; // heard nothing — keep listening
-      setVoiceState('thinking');
+      if (!text) {
+        dispatchVoice('HEARD_NOTHING'); // keep listening
+        continue;
+      }
+      dispatchVoice('HEARD_TEXT'); // listening -> thinking
       let reply = '';
       try {
         reply = await runTurn(text);
       } catch {
+        dispatchVoice('ERROR'); // thinking -> listening
         reply = 'Sorry, I had trouble with that.';
       }
       if (!voiceOnRef.current) break;
       if (reply) {
-        setVoiceState('speaking');
+        dispatchVoice('REPLY_READY'); // thinking -> speaking
         await speak(reply);
+        dispatchVoice('SPEECH_DONE'); // speaking -> listening
+      } else {
+        dispatchVoice('REPLY_EMPTY'); // thinking -> listening
       }
     }
-    setVoiceState('idle');
+    dispatchVoice('STOP');
+    setEnded(true);
   }
 
   function startVoice() {
@@ -120,6 +128,7 @@ export default function Chat() {
     voiceOnRef.current = true;
     setVoiceOn(true);
     setNotice(null);
+    setEnded(false);
     voiceLoop();
   }
 
@@ -133,7 +142,8 @@ export default function Chat() {
     }
     listenerRef.current = null;
     cancelSpeech();
-    setVoiceState('idle');
+    dispatchVoice('STOP');
+    setEnded(true);
   }
 
   const voiceActive = voiceState !== 'idle';
@@ -143,11 +153,26 @@ export default function Chat() {
       : voiceState === 'thinking'
         ? 'Thinking…'
         : voiceState === 'speaking'
-          ? 'Speaking… tap to interrupt'
+          ? 'Speaking… tap to stop'
           : 'Tap to talk';
+
+  // Screen-reader announcements for voice state changes. The orb stops the
+  // whole voice session (no true barge-in), so the labels say "tap to stop".
+  const voiceAnnouncement = voiceActive
+    ? voiceState === 'listening'
+      ? 'Listening…'
+      : voiceState === 'thinking'
+        ? 'Thinking…'
+        : 'Speaking — tap to stop'
+    : ended
+      ? 'Voice chat ended'
+      : '';
 
   return (
     <div className="chat">
+      <div className="sr-only" aria-live="polite" role="status">
+        {voiceAnnouncement}
+      </div>
       {notice === 'NO_API_KEY' && (
         <div className="notice">
           <strong>One-time setup needed.</strong>

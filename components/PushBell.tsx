@@ -9,6 +9,9 @@ import {
   unsubscribePush,
   sendTestPush,
   getDeviceId,
+  listPushDevices,
+  removePushDevice,
+  type PushDeviceInfo,
 } from '@/lib/push';
 import { getSyncId } from '@/lib/sync';
 
@@ -17,6 +20,8 @@ type BellState = 'hidden' | 'off' | 'on' | 'denied' | 'noconfig';
 export default function PushBell() {
   const [state, setState] = useState<BellState>('hidden');
   const [busy, setBusy] = useState(false);
+  const [devices, setDevices] = useState<PushDeviceInfo[] | null>(null);
+  const [showDevices, setShowDevices] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -67,6 +72,37 @@ export default function PushBell() {
     }
   }
 
+  async function refreshDevices() {
+    setDevices(await listPushDevices(getSyncId()));
+  }
+
+  async function toggleDevices() {
+    if (showDevices) {
+      setShowDevices(false);
+      return;
+    }
+    setDevices(await listPushDevices(getSyncId()));
+    setShowDevices(true);
+  }
+
+  async function removeDevice(target: PushDeviceInfo) {
+    const mine = target.deviceId === getDeviceId();
+    if (mine) {
+      // Removing this device: use the normal off-switch so the browser
+      // subscription is cleaned up too.
+      await toggle();
+      setShowDevices(false);
+      return;
+    }
+    setBusy(true);
+    try {
+      await removePushDevice(getSyncId(), target.deviceId);
+      await refreshDevices();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (state === 'hidden') return null;
   if (state === 'noconfig') {
     return (
@@ -97,6 +133,33 @@ export default function PushBell() {
         <button className="text-btn" onClick={test} disabled={busy}>
           Test
         </button>
+      )}
+      {state === 'on' && (
+        <button className="text-btn" onClick={toggleDevices} disabled={busy}>
+          Devices
+        </button>
+      )}
+      {state === 'on' && showDevices && (
+        <div className="devices" role="dialog" aria-label="Push devices">
+          <div className="devices-title">Push devices</div>
+          {!devices ? (
+            <div className="device-row">Loading…</div>
+          ) : devices.length === 0 ? (
+            <div className="device-row">No devices registered.</div>
+          ) : (
+            devices.map((d) => (
+              <div className="device-row" key={d.deviceId}>
+                <span className="device-id">
+                  …{d.endpointTail}
+                  {d.deviceId === getDeviceId() && <span className="this"> (this device)</span>}
+                </span>
+                <button className="device-remove" onClick={() => removeDevice(d)} disabled={busy}>
+                  Remove
+                </button>
+              </div>
+            ))
+          )}
+        </div>
       )}
     </span>
   );

@@ -4,7 +4,7 @@ Reminder app and AI secretary chatbox with two-way voice conversation, ChatGPT-v
 
 ## What it does
 
-- **Voice chat**: tap the orb and just talk. It listens, thinks, and talks back out loud. Tap again anytime to interrupt. Hands-free loop keeps the conversation going.
+- **Voice chat**: tap the orb and just talk. It listens, thinks, and talks back out loud. Tap the orb or "End voice chat" anytime to stop. Hands-free loop keeps the conversation going.
 - **Text chat**: works like a normal chatbox too.
 - **Reminders**: say "remind me to call Mom tomorrow at 6pm" and it's saved — with due-date notifications. Also add them manually in the Reminders tab.
 - **AI secretary**: answers questions, keeps track of things you tell it to remember, lists what's on today.
@@ -52,7 +52,7 @@ Every reminder has a **🗓️ Google Calendar** button (opens a pre-filled "add
 1. Generate VAPID keys: `node scripts/gen-vapid.mjs`
 2. Add to env: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (public), `VAPID_PRIVATE_KEY` (private), `VAPID_SUBJECT=mailto:you@example.com`.
 3. Tap the 🔔 bell in the app header to subscribe, then **Test** to verify.
-4. For background delivery when the app is closed: connect Vercel KV (see below) and keep the `vercel.json` cron — every 15 minutes `/api/push/check-due` pushes due reminders to subscribed devices. Set `CRON_SECRET` in env (Vercel auto-provides it for cron jobs).
+4. For background delivery when the app is closed: connect Vercel KV (see below) and keep the `vercel.json` cron — once daily at 9am EDT on the Hobby plan, `/api/push/check-due` pushes due reminders to subscribed devices. While the app is open, a client-side checker also fires due reminders (on load, when the tab becomes visible, and every 60s). Set `CRON_SECRET` in env (Vercel auto-provides it for cron jobs); if it's unset in production, `/api/push/check-due` now refuses requests with 401.
 
 ### Cross-device sync
 1. Create the store: Vercel dashboard → your team → **Storage** → scroll to **Marketplace Database Providers** → **Upstash** → create a Redis database (any name, pick a region near you). If you see a native **KV** card instead, that works too.
@@ -60,9 +60,22 @@ Every reminder has a **🗓️ Google Calendar** button (opens a pre-filled "add
 3. Redeploy the project so the new env vars take effect.
 4. In the Reminders tab tap **🔄 Enable cross-device sync** — you'll get a sync ID.
 5. On the other device, paste that ID into **Link** and the lists merge (per-reminder newest-wins; deletions are preserved).
-6. Without a store configured, sync/push APIs run on in-memory storage — fine for local testing, but data is lost on redeploy.
+6. Without a store configured, sync/push APIs use in-memory storage **in local dev only**. In production they return `503 SYNC_STORAGE_MISSING` with instructions — see "Audit follow-ups" below.
 
 Privacy note: synced reminders are stored as-is in your own KV store so the server can check due dates for push. If you'd rather keep everything on-device, just don't enable sync.
+
+## Audit follow-ups
+
+Changes from the Sept 2026 audit (Atlas recommendations), kept as a personal utility:
+
+- **Production storage is required.** Sync and push APIs no longer silently fall back to in-memory storage in production — they throw `StorageNotConfiguredError` and return `503 { error: 'SYNC_STORAGE_MISSING', detail }` naming the env vars to set (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`). The in-memory fallback is dev-only. After deploying, hit `/api/health` to confirm: it reports `{ storage: 'kv'|'memory'|'missing', push: 'configured'|'missing', cronSecret: boolean, env }` without leaking secret values.
+- **Cron endpoint hardened.** `/api/push/check-due` returns 401 when `CRON_SECRET` is unset in production (dev keeps the no-secret convenience).
+- **Recurring reminders.** `create_reminder` accepts `recurrence: 'daily'|'weekly'` ("remind me every morning"), and there's a new `update_reminder` tool for editing title/due date/notes/recurrence by id or unambiguous title. After a push fires for a recurring reminder, the cron rolls its due date forward so the next occurrence fires; the foreground checker does the same.
+- **Voice state machine + tests.** Voice UI state is a pure reducer (`lib/voiceMachine.ts`: idle → listening → thinking → speaking) with screen-reader announcements ("Listening…", "Thinking…", "Speaking — tap to stop"). Orb colors: blue pulse = listening, amber spin = thinking, green pulse = speaking. Run `npm test` (vitest) — covers every voice transition plus `rollForward` for recurrence. Note: the orb **stops** the voice session; there is no true barge-in.
+- **Client-side due-check.** `lib/dueCheck.ts` fires due reminders via the service worker while the app is open (mount, tab-visible, every 60s) — covers the gap left by the daily Hobby cron.
+- **Device management.** The 🔔 bell has a **Devices** list showing registered push devices (endpoint tail only, never full endpoints) with a Remove button per device (`GET /api/push/devices`, `POST /api/push/unsubscribe` with `targetDeviceId`).
+
+Deliberately deferred (future work): Google OAuth calendar integration, encrypted cloud backup, AI provider/model picker, full accounts.
 
 ## Roadmap ideas
 
@@ -78,24 +91,29 @@ app/
   globals.css         All styles (dark, mobile-first)
   api/chat/route.ts   OpenAI proxy with function calling (gpt-5.6-luna default)
   api/sync/route.ts   Cross-device sync storage (merge by updatedAt)
-  api/push/subscribe|unsubscribe|test|check-due   Web Push endpoints
+  api/health/route.ts Deployment health check (storage/push/cron status, no secrets)
+  api/push/subscribe|unsubscribe|test|check-due|devices   Web Push endpoints + device list
 components/
-  Chat.tsx            Chat UI + voice-mode state machine
+  Chat.tsx            Chat UI + voice-mode state machine (useReducer)
   Reminders.tsx       Reminder list + manual add form + calendar buttons + sync UI
-  PushBell.tsx        Push subscribe toggle in the header
+  PushBell.tsx        Push subscribe toggle + device management in the header
 lib/
   voice.ts            Speech recognition + synthesis helpers
+  voiceMachine.ts     Pure voice state reducer (unit-tested)
   chat.ts             Agentic loop (API call → run tools → repeat)
   tools.ts            Reminder + calendar-link tool definitions + local execution
-  store.ts            localStorage reminder store
+  store.ts            localStorage reminder store (incl. recurrence + updateReminder)
+  recurrence.ts       rollForward for daily/weekly reminders (unit-tested)
+  dueCheck.ts         Foreground due-reminder check via service worker
   calendar.ts         Google Calendar links + .ics download
   sync.ts             Sync client (ID, push/pull/merge, tombstones)
-  push.ts             Push client (subscribe/unsubscribe/test)
-  kv.ts               Server storage (Vercel KV or in-memory fallback)
+  push.ts             Push client (subscribe/unsubscribe/test/devices)
+  kv.ts               Server storage (Vercel KV/Upstash; dev-only memory fallback)
   webpush.ts          Server Web Push sender (VAPID)
+lib/__tests__/       vitest suites: voiceMachine, recurrence (`npm test`)
 public/
   manifest.webmanifest, sw.js (incl. push handlers), icons/
 scripts/
   gen-vapid.mjs       Generate VAPID keys for Web Push
-vercel.json           Cron: /api/push/check-due every 15 min
+vercel.json           Cron: /api/push/check-due daily 9am EDT (Hobby limit)
 ```

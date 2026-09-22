@@ -90,3 +90,36 @@ export async function sendTestPush(syncId: string | null, deviceId: string): Pro
     return false;
   }
 }
+
+export interface PushDeviceInfo {
+  deviceId: string;
+  endpointTail: string;
+}
+
+/** List the devices registered for push (never exposes full endpoints). */
+export async function listPushDevices(syncId: string | null): Promise<PushDeviceInfo[]> {
+  try {
+    const q = new URLSearchParams();
+    if (syncId) q.set('syncId', syncId);
+    else q.set('deviceId', getDeviceId());
+    const res = await fetch(`/api/push/devices?${q.toString()}`);
+    const data = await res.json();
+    return data?.ok && Array.isArray(data.devices) ? data.devices : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Remove another device's server-side push registration (keeps local browser subscription untouched). */
+export async function removePushDevice(syncId: string | null, targetDeviceId: string): Promise<boolean> {
+  try {
+    const res = await fetch('/api/push/unsubscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ syncId, deviceId: getDeviceId(), targetDeviceId }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

@@ -9,6 +9,7 @@ export interface Reminder {
   createdAt: string;
   updatedAt: string; // ISO 8601 — bumped on every change (used by sync merge)
   notified?: boolean;
+  recurrence?: 'daily' | 'weekly' | null;
 }
 
 const KEY = 'remember.reminders.v1';
@@ -54,7 +55,7 @@ export function notifyChanged(): void {
   }
 }
 
-export function addReminder(input: { title: string; dueAt?: string | null; notes?: string }): Reminder {
+export function addReminder(input: { title: string; dueAt?: string | null; notes?: string; recurrence?: 'daily' | 'weekly' | null }): Reminder {
   const all = loadReminders();
   const nowIso = new Date().toISOString();
   const r: Reminder = {
@@ -65,11 +66,32 @@ export function addReminder(input: { title: string; dueAt?: string | null; notes
     done: false,
     createdAt: nowIso,
     updatedAt: nowIso,
+    recurrence: input.recurrence || null,
   };
   all.push(r);
   persist(all);
   notifyChanged();
   return r;
+}
+
+/** Merge a patch into an existing reminder (title/dueAt/notes/recurrence). Bumps updatedAt. */
+export function updateReminder(
+  id: string,
+  patch: { title?: string; dueAt?: string | null; notes?: string; recurrence?: 'daily' | 'weekly' | null }
+): Reminder[] {
+  const nowIso = new Date().toISOString();
+  const all = loadReminders().map((r) => {
+    if (r.id !== id) return r;
+    const next: Reminder = { ...r, updatedAt: nowIso };
+    if (typeof patch.title === 'string' && patch.title.trim()) next.title = patch.title.trim();
+    if (patch.dueAt !== undefined) next.dueAt = patch.dueAt;
+    if (patch.notes !== undefined) next.notes = patch.notes;
+    if (patch.recurrence !== undefined) next.recurrence = patch.recurrence;
+    return next;
+  });
+  persist(all);
+  notifyChanged();
+  return all;
 }
 
 export function toggleReminder(id: string): Reminder[] {

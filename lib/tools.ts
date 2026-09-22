@@ -1,7 +1,7 @@
 // AI tool definitions (OpenAI function-calling format) + client-side execution.
 // Tools run in the browser against localStorage so reminders stay on-device.
 
-import { addReminder, loadReminders, toggleReminder, deleteReminder } from './store';
+import { addReminder, loadReminders, toggleReminder, deleteReminder, updateReminder } from './store';
 import { pushSync, recordDeletion } from './sync';
 import { googleCalendarUrl } from './calendar';
 
@@ -22,6 +22,12 @@ export const TOOL_DEFS: any[] = [
               'When it is due, as ISO 8601 with timezone offset, e.g. 2026-09-21T17:00:00-04:00. Omit when there is no specific time.',
           },
           notes: { type: 'string', description: 'Optional extra details.' },
+          recurrence: {
+            type: 'string',
+            enum: ['daily', 'weekly'],
+            description:
+              'Repeat the reminder on this cadence, e.g. "remind me every morning" → recurrence daily with a morning dueAt.',
+          },
         },
         required: ['title'],
       },
@@ -75,6 +81,33 @@ export const TOOL_DEFS: any[] = [
   {
     type: 'function',
     function: {
+      name: 'update_reminder',
+      description:
+        'Edit an existing reminder — change its title, due date/time, notes, or recurrence (daily/weekly). Match by id from list_reminders, or by title if unambiguous. Pass recurrence as "daily", "weekly", or null to make it one-off.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The reminder id. If unknown, call list_reminders first.' },
+          title: { type: 'string', description: 'Fallback: match by (current) title when id is unknown.' },
+          newTitle: { type: 'string', description: 'New title for the reminder.' },
+          dueAt: {
+            type: 'string',
+            description:
+              'New due date/time as ISO 8601 with timezone offset. Pass an empty string to clear the due date.',
+          },
+          notes: { type: 'string', description: 'New notes (replaces existing notes).' },
+          recurrence: {
+            type: ['string', 'null'],
+            enum: ['daily', 'weekly', null],
+            description: 'New recurrence, or null to stop repeating.',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'calendar_link',
       description:
         'Get a Google Calendar "add event" link for an existing reminder, so the user can put it on their calendar. Call with the reminder id from create_reminder (or list_reminders) and share the returned URL with the user.',
@@ -104,8 +137,15 @@ function findByIdOrTitle(id?: string, title?: string) {
   return null;
 }
 
-function summarize(r: { id: string; title: string; dueAt: string | null; done: boolean; notes?: string }) {
-  return { id: r.id, title: r.title, dueAt: r.dueAt, done: r.done, notes: r.notes || undefined };
+function summarize(r: { id: string; title: string; dueAt: string | null; done: boolean; notes?: string; recurrence?: 'daily' | 'weekly' | null }) {
+  return {
+    id: r.id,
+    title: r.title,
+    dueAt: r.dueAt,
+    done: r.done,
+    notes: r.notes || undefined,
+    recurrence: r.recurrence || undefined,
+  };
 }
 
 export function executeTool(name: string, args: any): any {
@@ -119,9 +159,39 @@ export function executeTool(name: string, args: any): any {
         const d = new Date(args.dueAt);
         dueAt = isNaN(d.getTime()) ? null : d.toISOString();
       }
-      const r = addReminder({ title: args.title.trim(), dueAt, notes: args.notes });
+      const r = addReminder({
+        title: args.title.trim(),
+        dueAt,
+        notes: args.notes,
+        recurrence: args.recurrence === 'daily' || args.recurrence === 'weekly' ? args.recurrence : null,
+      });
       void pushSync();
       return { ok: true, reminder: summarize(r) };
+    }
+    case 'update_reminder': {
+      const hit: any = findByIdOrTitle(args?.id, args?.title);
+      if (!hit) return { ok: false, error: 'No matching reminder found.' };
+      if (hit.ambiguous) return { ok: false, error: 'Multiple matches — ask which one.', matches: hit.ambiguous };
+      const patch: { title?: string; dueAt?: string | null; notes?: string; recurrence?: 'daily' | 'weekly' | null } = {};
+      if (typeof args?.newTitle === 'string' && args.newTitle.trim()) patch.title = args.newTitle.trim();
+      if (typeof args?.dueAt === 'string') {
+        if (!args.dueAt.trim()) {
+          patch.dueAt = null;
+        } else {
+          const d = new Date(args.dueAt);
+          if (isNaN(d.getTime())) return { ok: false, error: 'Could not parse dueAt — use ISO 8601.' };
+          patch.dueAt = d.toISOString();
+        }
+      }
+      if (typeof args?.notes === 'string') patch.notes = args.notes;
+      if (args?.recurrence === 'daily' || args?.recurrence === 'weekly' || args?.recurrence === null)
+        patch.recurrence = args.recurrence;
+      if (Object.keys(patch).length === 0)
+        return { ok: false, error: 'Nothing to update — pass newTitle, dueAt, notes, or recurrence.' };
+      const all = updateReminder(hit.id, patch);
+      const updated = all.find((r) => r.id === hit.id);
+      void pushSync();
+      return { ok: true, reminder: updated ? summarize(updated) : undefined };
     }
     case 'list_reminders': {
       const all = loadReminders();

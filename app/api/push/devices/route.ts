@@ -1,0 +1,27 @@
+// List the push devices registered under a sync ID (or device ID).
+// Returns only deviceId + a tail of each endpoint — never full endpoints.
+
+import { sGet, syncKey, deviceKey, isStorageNotConfigured, storageMissingResponse, type SyncRecord } from '@/lib/kv';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const syncId = url.searchParams.get('syncId');
+  const deviceId = url.searchParams.get('deviceId');
+  if (!syncId && !deviceId) {
+    return Response.json({ error: 'Missing syncId or deviceId.' }, { status: 400 });
+  }
+  try {
+    const key = syncId ? syncKey(String(syncId)) : deviceKey(String(deviceId));
+    const rec = await sGet<SyncRecord>(key);
+    const devices = (rec?.subscriptions || []).map((s) => ({
+      deviceId: s.deviceId,
+      endpointTail: String(s.subscription?.endpoint || '').slice(-8),
+    }));
+    return Response.json({ ok: true, devices });
+  } catch (e) {
+    if (isStorageNotConfigured(e)) return storageMissingResponse();
+    throw e;
+  }
+}

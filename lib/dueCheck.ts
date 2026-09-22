@@ -1,0 +1,64 @@
+// Client-side due-reminder check. The Vercel Hobby cron only fires once a
+// day, so this best-effort foreground check covers the gap while the app is
+// open: it runs on mount, when the tab becomes visible, and on an interval.
+// Uses the service worker's showNotification so alerts work even when the
+// tab is backgrounded. Never throws.
+
+import { loadReminders, markNotified, updateReminder } from './store';
+import { rollForward } from './recurrence';
+
+const SHOWN_KEY = 'remember.local-notified.v1';
+
+function loadShown(): string[] {
+  try {
+    const raw = localStorage.getItem(SHOWN_KEY);
+    const arr = JSON.parse(raw || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveShown(ids: string[]): void {
+  try {
+    localStorage.setItem(SHOWN_KEY, JSON.stringify(ids));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+async function showLocal(title: string): Promise<void> {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('Remember', { body: title });
+  } catch {
+    /* best-effort */
+  }
+}
+
+export async function checkDueLocal(): Promise<void> {
+  try {
+    const now = Date.now();
+    const shown = new Set(loadShown());
+    let changed = false;
+    for (const r of loadReminders()) {
+      if (r.done || !r.dueAt || new Date(r.dueAt).getTime() > now) continue;
+      if (r.recurrence) {
+        // Recurring: notify once, then roll to the next occurrence.
+        await showLocal(r.title);
+        updateReminder(r.id, { dueAt: rollForward(r.dueAt, r.recurrence, now) });
+        continue;
+      }
+      if (r.notified || shown.has(r.id)) continue;
+      await showLocal(r.title);
+      markNotified(r.id);
+      shown.add(r.id);
+      changed = true;
+    }
+    if (changed) saveShown([...shown]);
+  } catch {
+    /* best-effort — never break the app */
+  }
+}
