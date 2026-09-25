@@ -1,6 +1,12 @@
 // Cron endpoint: find due, un-notified reminders in every synced dataset and
 // push them to that dataset's subscribed devices. Called by Vercel Cron
 // (sends Authorization: Bearer $CRON_SECRET) or manually with ?secret=.
+//
+// When CRON_SECRET is set, a matching bearer token (or ?secret=) is required.
+// When CRON_SECRET is NOT set in production, the endpoint runs in degraded
+// mode instead of 401ing: the scheduled cron has no token to present, so the
+// scan is allowed but throttled to at most one run per DEGRADED_MIN_INTERVAL_MS
+// (tracked in durable storage), so stray hits can't spam pushes.
 
 import {
   sGet,
@@ -17,24 +23,51 @@ import { rollForward } from '@/lib/recurrence';
 
 export const dynamic = 'force-dynamic';
 
-function authorized(req: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) {
-    // No secret configured: dev convenience only. In production this endpoint
-    // must require CRON_SECRET — otherwise anyone could trigger pushes.
-    return process.env.NODE_ENV !== 'production';
-  }
+// In degraded mode (no CRON_SECRET in production) at most one due-scan may
+// run per interval, so random hits can't trigger pushes in a tight loop. The
+// scheduled Vercel Cron runs once daily, well outside this window.
+const DEGRADED_MIN_INTERVAL_MS = 15 * 60 * 1000;
+const CRON_LAST_CHECK_KEY = 'remember:cron:last-check-due';
+
+function authorized(req: Request, secret: string): boolean {
   const url = new URL(req.url);
   if (url.searchParams.get('secret') === secret) return true;
   return req.headers.get('authorization') === `Bearer ${secret}`;
 }
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return Response.json({ error: 'Unauthorized.' }, { status: 401 });
+  const secret = process.env.CRON_SECRET;
+
+  // CRON_SECRET is set: require the valid token (?secret= or Bearer) as before.
+  if (secret && !authorized(req, secret)) {
+    return Response.json({ error: 'Unauthorized.' }, { status: 401 });
+  }
+
+  // CRON_SECRET is unset in production: degraded mode. The scheduled cron has
+  // no token to present, so allow the scan but throttle it via a durable
+  // last-run timestamp. Dev keeps the original no-secret convenience.
+  const degraded = !secret && process.env.NODE_ENV === 'production';
+
   const wp = getWebPush();
   if (!wp) return Response.json({ error: 'Push not configured (VAPID keys missing).' }, { status: 503 });
 
   try {
+    if (degraded) {
+      const last = (await sGet<number>(CRON_LAST_CHECK_KEY)) ?? 0;
+      const remaining = DEGRADED_MIN_INTERVAL_MS - (Date.now() - last);
+      if (remaining > 0) {
+        return Response.json(
+          {
+            ok: true,
+            throttled: true,
+            cronMode: 'degraded-no-secret',
+            retryAfterMs: remaining,
+          },
+          { status: 429 }
+        );
+      }
+    }
+
     const now = Date.now();
     let checked = 0;
     let notified = 0;
@@ -89,7 +122,14 @@ export async function GET(req: Request) {
       notified += due.length;
     }
 
-    return Response.json({ ok: true, checked, notified });
+    if (degraded) await sSet(CRON_LAST_CHECK_KEY, Date.now());
+
+    return Response.json({
+      ok: true,
+      checked,
+      notified,
+      ...(degraded ? { cronMode: 'degraded-no-secret' } : {}),
+    });
   } catch (e) {
     if (isStorageNotConfigured(e)) return storageMissingResponse();
     throw e;

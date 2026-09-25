@@ -15,6 +15,9 @@ export async function GET() {
     storage,
     push,
     cronSecret: !!process.env.CRON_SECRET,
+    // 'secret' = check-due requires the bearer token; 'degraded' = check-due
+    // allows the scheduled cron through, throttled to one scan per 15 min.
+    cronMode: process.env.CRON_SECRET ? 'secret' : 'degraded',
     env: process.env.NODE_ENV || 'unknown',
   });
 }
