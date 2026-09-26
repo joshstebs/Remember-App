@@ -1,5 +1,7 @@
 // Client-side Web Push helpers.
 
+import { getSyncId, enableSync, pushSync } from './sync';
+
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
   const b64 = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -47,6 +49,16 @@ export async function getPushSubscription(): Promise<PushSubscription | null> {
 export async function subscribePush(syncId: string | null, deviceId: string): Promise<boolean> {
   const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   if (!key) return false;
+  // The server-side daily due-scan only looks at sync datasets. Make sure this
+  // device's reminders live under a sync key BEFORE registering the
+  // subscription there — otherwise the 9am cron can never reach this device
+  // (the manual test push would still work, hiding the problem).
+  const sid = syncId || enableSync();
+  try {
+    await pushSync();
+  } catch {
+    /* offline — reminders sync on the next app edit */
+  }
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.subscribe({
     userVisibleOnly: true,
@@ -55,9 +67,52 @@ export async function subscribePush(syncId: string | null, deviceId: string): Pr
   const res = await fetch('/api/push/subscribe', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), syncId, deviceId }),
+    body: JSON.stringify({ subscription: sub.toJSON(), syncId: sid, deviceId }),
   });
   return res.ok;
+}
+
+/**
+ * Self-heal for devices that subscribed before sync was ensured: if the
+ * browser holds a push subscription but the server doesn't know this device
+ * under the current sync key, adopt the registration into the sync dataset
+ * (uploading local reminders first) and drop the orphan device-key record.
+ * Runs silently on app mount; returns true when it migrated something.
+ */
+export async function healPushRegistration(): Promise<boolean> {
+  try {
+    const sub = await getPushSubscription();
+    if (!sub) return false;
+    const sid = getSyncId() || enableSync();
+    const deviceId = getDeviceId();
+    const devices = await listPushDevices(sid);
+    if (devices.some((d) => d.deviceId === deviceId)) return false;
+    try {
+      await pushSync();
+    } catch {
+      /* offline — retry on next mount */
+    }
+    const res = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscription: sub.toJSON(), syncId: sid, deviceId }),
+    });
+    if (!res.ok) return false;
+    // Remove the orphan registration stored under the device key (no syncId
+    // targets the device-key record). Keeps the local browser subscription.
+    try {
+      await fetch('/api/push/unsubscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, targetDeviceId: deviceId }),
+      });
+    } catch {
+      /* orphan cleanup is best-effort */
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function unsubscribePush(syncId: string | null, deviceId: string): Promise<void> {

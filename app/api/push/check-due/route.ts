@@ -72,7 +72,15 @@ export async function GET(req: Request) {
     let checked = 0;
     let notified = 0;
 
-    for (const key of await sKeys('remember:sync:*')) {
+    // Scan sync datasets AND per-device registrations. Subscriptions created
+    // before sync was ensured live under remember:device:* — the daily scan
+    // must not be blind to them the way it was before this fix.
+    const keySet = new Set<string>();
+    for (const pattern of ['remember:sync:*', 'remember:device:*']) {
+      for (const k of await sKeys(pattern)) keySet.add(k);
+    }
+
+    for (const key of keySet) {
       const rec = await sGet<SyncRecord>(key);
       if (!rec || !rec.subscriptions.length) continue;
       checked++;
@@ -91,10 +99,12 @@ export async function GET(req: Request) {
       });
 
       const alive: typeof rec.subscriptions = [];
+      let sent = 0;
       for (const s of rec.subscriptions) {
         try {
           await wp.sendNotification(s.subscription as any, payload);
           alive.push(s);
+          sent++;
         } catch (e: any) {
           const code = e?.statusCode;
           if (code === 404 || code === 410) continue; // expired subscription — drop it
@@ -102,6 +112,11 @@ export async function GET(req: Request) {
         }
       }
       rec.subscriptions = alive;
+      await sSet(key, rec);
+
+      // If the push failed on every subscription, don't mark anything
+      // notified — a later scan retries instead of silently dropping it.
+      if (sent === 0) continue;
 
       // Recurring reminders roll forward to their next occurrence instead of
       // being marked as done; non-recurring ones join the notified list.
@@ -117,7 +132,6 @@ export async function GET(req: Request) {
           nextDone.push(r.id);
         }
       }
-      await sSet(key, rec);
       await sSet(notifiedKey(id), nextDone);
       notified += due.length;
     }
