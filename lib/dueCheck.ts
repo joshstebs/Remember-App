@@ -5,6 +5,7 @@
 // tab is backgrounded. Never throws.
 
 import { loadReminders, markNotified, updateReminder } from './store';
+import { loadGoals, advanceCheckin } from './goals';
 import { rollForward } from './recurrence';
 
 const SHOWN_KEY = 'remember.local-notified.v1';
@@ -58,6 +59,21 @@ export async function checkDueLocal(): Promise<void> {
       changed = true;
     }
     if (changed) saveShown([...shown]);
+
+    // Goal check-ins: same cadence logic as the server cron — nudge once,
+    // then roll the next check-in forward so it isn't daily nagging.
+    const gshown = new Set(loadShown());
+    let gchanged = false;
+    for (const g of loadGoals()) {
+      if (g.archived || !g.nextCheckinAt || new Date(g.nextCheckinAt).getTime() > now) continue;
+      const marker = `goal:${g.id}:${g.nextCheckinAt}`;
+      if (gshown.has(marker)) continue;
+      await showLocal(`Goal check-in: ${g.title} — how's it going?`);
+      advanceCheckin(g.id, new Date(now));
+      gshown.add(marker);
+      gchanged = true;
+    }
+    if (gchanged) saveShown([...gshown]);
   } catch {
     /* best-effort — never break the app */
   }

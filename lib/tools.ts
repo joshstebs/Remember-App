@@ -2,6 +2,13 @@
 // Tools run in the browser against localStorage so reminders stay on-device.
 
 import { addReminder, loadReminders, toggleReminder, deleteReminder, updateReminder } from './store';
+import {
+  addGoal,
+  loadGoals,
+  logCheckin,
+  CADENCE_LABEL,
+  type GoalCadence,
+} from './goals';
 import { pushSync, recordDeletion } from './sync';
 import { googleCalendarUrl } from './calendar';
 
@@ -117,6 +124,59 @@ export const TOOL_DEFS: any[] = [
           reminderId: { type: 'string', description: 'The id of the reminder.' },
         },
         required: ['reminderId'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_goal',
+      description:
+        'Create a goal — a longer-horizon objective the user wants to work toward, like "pay down my line of credit" or "run a 10k". Goals get gentle periodic check-ins (weekly, every two weeks, or monthly), not daily alarms. Use when the user says they want to work toward something over time.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short goal title, e.g. "Pay down my line of credit"' },
+          description: { type: 'string', description: 'Optional details or why it matters.' },
+          targetDate: {
+            type: 'string',
+            description: 'Optional target date as ISO 8601 with timezone offset.',
+          },
+          cadence: {
+            type: 'string',
+            enum: ['weekly', 'biweekly', 'monthly'],
+            description: 'How often to check in on the goal. Defaults to weekly.',
+          },
+        },
+        required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_goals',
+      description: 'List the user\'s goals and their upcoming check-ins.',
+      parameters: {
+        type: 'object',
+        properties: {
+          includeArchived: { type: 'boolean', description: 'Include archived goals. Defaults to false.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'log_goal_progress',
+      description: 'Log a progress check-in on a goal (records a note and schedules the next check-in).',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'The goal id. If unknown, call list_goals first.' },
+          title: { type: 'string', description: 'Fallback: match by title when id is unknown.' },
+          note: { type: 'string', description: 'Optional note about the progress made.' },
+        },
       },
     },
   },
@@ -237,6 +297,55 @@ export function executeTool(name: string, args: any): any {
         url: googleCalendarUrl(r),
         hint: 'Share this Google Calendar link with the user. The Reminders tab also has a one-tap Google Calendar button and an .ics download on every reminder.',
       };
+    }
+    case 'create_goal': {
+      if (!args || typeof args.title !== 'string' || !args.title.trim()) {
+        return { ok: false, error: 'title is required' };
+      }
+      const cadence: GoalCadence =
+        args.cadence === 'weekly' || args.cadence === 'biweekly' || args.cadence === 'monthly' ? args.cadence : 'weekly';
+      let targetDate: string | null = null;
+      if (typeof args.targetDate === 'string' && args.targetDate.trim()) {
+        const d = new Date(args.targetDate);
+        targetDate = isNaN(d.getTime()) ? null : d.toISOString();
+      }
+      const g = addGoal({ title: args.title.trim(), description: args.description, targetDate, cadence });
+      void pushSync();
+      return {
+        ok: true,
+        goal: { id: g.id, title: g.title, cadence: CADENCE_LABEL[g.cadence], nextCheckinAt: g.nextCheckinAt },
+      };
+    }
+    case 'list_goals': {
+      const all = loadGoals().filter((g) => (args?.includeArchived ? true : !g.archived));
+      return {
+        ok: true,
+        count: all.length,
+        goals: all.map((g) => ({
+          id: g.id,
+          title: g.title,
+          description: g.description || undefined,
+          cadence: CADENCE_LABEL[g.cadence],
+          nextCheckinAt: g.nextCheckinAt,
+          archived: g.archived,
+          checkinCount: g.checkins.length,
+        })),
+      };
+    }
+    case 'log_goal_progress': {
+      const all = loadGoals();
+      let hit = args?.id ? all.find((g) => g.id === args.id) : null;
+      if (!hit && args?.title) {
+        const t = args.title.toLowerCase();
+        const hits = all.filter((g) => !g.archived && g.title.toLowerCase().includes(t));
+        if (hits.length === 1) hit = hits[0];
+        else if (hits.length > 1)
+          return { ok: false, error: 'Multiple matches — ask which one.', matches: hits.map((g) => ({ id: g.id, title: g.title })) };
+      }
+      if (!hit) return { ok: false, error: 'No matching goal found.' };
+      logCheckin(hit.id, typeof args?.note === 'string' ? args.note : undefined);
+      void pushSync();
+      return { ok: true, logged: hit.title };
     }
     default:
       return { ok: false, error: `Unknown tool: ${name}` };

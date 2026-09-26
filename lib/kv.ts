@@ -6,6 +6,7 @@
 
 import { createClient } from '@vercel/kv';
 import type { Reminder } from './store';
+import type { Goal } from './goals';
 
 export interface PushSubscriptionJSON {
   endpoint: string;
@@ -20,6 +21,8 @@ export interface StoredSubscription {
 export interface SyncRecord {
   reminders: Reminder[];
   deleted: Record<string, number>;
+  goals: Goal[];
+  deletedGoals: Record<string, number>;
   updatedAt: number;
   subscriptions: StoredSubscription[];
 }

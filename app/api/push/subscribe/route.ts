@@ -21,6 +21,8 @@ export async function POST(req: Request) {
     const rec: SyncRecord = (await sGet<SyncRecord>(key)) || {
       reminders: [],
       deleted: {},
+      goals: [],
+      deletedGoals: {},
       updatedAt: 0,
       subscriptions: [],
     };

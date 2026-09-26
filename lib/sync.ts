@@ -3,6 +3,13 @@
 // tombstones so a delete on one device isn't resurrected by another.
 
 import { loadReminders, saveReminders, type Reminder } from './store';
+import {
+  loadGoals,
+  saveGoals,
+  loadGoalDeletions,
+  setGoalDeletions,
+  type Goal,
+} from './goals';
 
 const SYNC_KEY = 'remember.sync-id.v1';
 const DELETED_KEY = 'remember.deleted.v1';
@@ -10,6 +17,8 @@ const DELETED_KEY = 'remember.deleted.v1';
 export interface SyncPayload {
   reminders: Reminder[];
   deleted: Record<string, number>; // reminder id -> deletedAt (ms)
+  goals: Goal[];
+  deletedGoals: Record<string, number>; // goal id -> deletedAt (ms)
   updatedAt: number;
 }
 
@@ -63,8 +72,8 @@ export function recordDeletion(id: string): void {
   saveDeleted(d);
 }
 
-const tsOf = (r: Reminder): number => {
-  const t = new Date(r.updatedAt || r.createdAt).getTime();
+const tsOf = (r: { updatedAt?: string; createdAt?: string }): number => {
+  const t = new Date(r.updatedAt || r.createdAt || 0).getTime();
   return isNaN(t) ? 0 : t;
 };
 
@@ -86,6 +95,25 @@ function mergeRemote(remote: SyncPayload): void {
   }
   saveReminders([...map.values()]);
   saveDeleted(deleted);
+
+  // Goals merge mirrors the reminders merge (updatedAt wins, tombstones win).
+  const deletedGoals = loadGoalDeletions();
+  for (const [gid, ts] of Object.entries(remote.deletedGoals || {})) {
+    if (!deletedGoals[gid] || deletedGoals[gid] < ts) deletedGoals[gid] = ts;
+  }
+  const gmap = new Map<string, Goal>();
+  for (const g of loadGoals()) gmap.set(g.id, g);
+  for (const [gid, dts] of Object.entries(deletedGoals)) {
+    const cur = gmap.get(gid);
+    if (cur && dts >= tsOf(cur)) gmap.delete(gid);
+  }
+  for (const g of remote.goals || []) {
+    if ((deletedGoals[g.id] || 0) >= tsOf(g)) continue;
+    const cur = gmap.get(g.id);
+    if (!cur || tsOf(g) > tsOf(cur)) gmap.set(g.id, g);
+  }
+  saveGoals([...gmap.values()]);
+  setGoalDeletions(deletedGoals);
 }
 
 /** Upload local state to the server. Fire-and-forget safe. */
@@ -93,7 +121,13 @@ export async function pushSync(): Promise<boolean> {
   const id = getSyncId();
   if (!id) return false;
   try {
-    const payload: SyncPayload = { reminders: loadReminders(), deleted: loadDeleted(), updatedAt: Date.now() };
+    const payload: SyncPayload = {
+      reminders: loadReminders(),
+      deleted: loadDeleted(),
+      goals: loadGoals(),
+      deletedGoals: loadGoalDeletions(),
+      updatedAt: Date.now(),
+    };
     const res = await fetch('/api/sync', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },

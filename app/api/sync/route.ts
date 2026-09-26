@@ -6,7 +6,7 @@ import { sGet, sSet, sDel, syncKey, isStorageNotConfigured, storageMissingRespon
 export const dynamic = 'force-dynamic';
 
 function emptyRecord(): SyncRecord {
-  return { reminders: [], deleted: {}, updatedAt: 0, subscriptions: [] };
+  return { reminders: [], deleted: {}, goals: [], deletedGoals: {}, updatedAt: 0, subscriptions: [] };
 }
 
 const tsOf = (r: any): number => {
@@ -18,6 +18,8 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
   const out: SyncRecord = {
     reminders: [...existing.reminders],
     deleted: { ...existing.deleted },
+    goals: [...(existing.goals || [])],
+    deletedGoals: { ...(existing.deletedGoals || {}) },
     updatedAt: Math.max(existing.updatedAt, incoming.updatedAt || 0),
     subscriptions: [...existing.subscriptions],
   };
@@ -35,6 +37,22 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
     if (!cur || tsOf(r) > tsOf(cur)) byId.set(r.id, r);
   }
   out.reminders = [...byId.values()];
+
+  // Goals merge mirrors reminders: tombstones win, otherwise newest updatedAt wins.
+  for (const [gid, ts] of Object.entries(incoming.deletedGoals || {})) {
+    if (!out.deletedGoals[gid] || out.deletedGoals[gid] < (ts as number)) out.deletedGoals[gid] = ts as number;
+  }
+  const gById = new Map(out.goals.map((g) => [g.id, g]));
+  for (const g of incoming.goals || []) {
+    const dts = out.deletedGoals[g.id] || 0;
+    if (dts >= tsOf(g)) {
+      gById.delete(g.id);
+      continue;
+    }
+    const cur = gById.get(g.id);
+    if (!cur || tsOf(g) > tsOf(cur)) gById.set(g.id, g);
+  }
+  out.goals = [...gById.values()];
   return out;
 }
 
@@ -64,7 +82,14 @@ export async function PUT(req: Request) {
   try {
     const key = syncKey(id);
     const existing = (await sGet<SyncRecord>(key)) || emptyRecord();
-    const next = merge(existing, { reminders: body.reminders, deleted: body.deleted, updatedAt: body.updatedAt });
+    const next = merge(existing, {
+      reminders: body.reminders,
+      deleted: body.deleted,
+      // Goals are optional for older clients that only sync reminders.
+      goals: Array.isArray(body.goals) ? body.goals : undefined,
+      deletedGoals: body.deletedGoals,
+      updatedAt: body.updatedAt,
+    });
     await sSet(key, next);
     return Response.json({ ok: true });
   } catch (e) {

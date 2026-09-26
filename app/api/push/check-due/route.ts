@@ -20,6 +20,7 @@ import {
 } from '@/lib/kv';
 import { getWebPush } from '@/lib/webpush';
 import { rollForward } from '@/lib/recurrence';
+import { nextCheckinFrom, type GoalCadence } from '@/lib/goals';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,6 +72,7 @@ export async function GET(req: Request) {
     const now = Date.now();
     let checked = 0;
     let notified = 0;
+    let goalCheckins = 0;
 
     // Scan sync datasets AND per-device registrations. Subscriptions created
     // before sync was ensured live under remember:device:* — the daily scan
@@ -134,6 +136,49 @@ export async function GET(req: Request) {
       }
       await sSet(notifiedKey(id), nextDone);
       notified += due.length;
+
+      // Goal check-ins: periodic nudges, not daily alarms. When a goal's
+      // nextCheckinAt passes, push one "how's it going?" nudge and roll the
+      // next check-in forward by its cadence.
+      const dueGoals = (rec.goals || []).filter(
+        (g) => !g.archived && g.nextCheckinAt && new Date(g.nextCheckinAt).getTime() <= now
+      );
+      if (dueGoals.length) {
+        const goalPayload = JSON.stringify({
+          title: dueGoals.length === 1 ? 'Goal check-in' : `${dueGoals.length} goal check-ins`,
+          body:
+            dueGoals
+              .slice(0, 3)
+              .map((g) => `How's "${g.title}" going?`)
+              .join(' ') + (dueGoals.length > 3 ? ` (+${dueGoals.length - 3} more)` : ''),
+          url: '/?tab=goals',
+        });
+        const alive: typeof rec.subscriptions = [];
+        let sent = 0;
+        for (const s of rec.subscriptions) {
+          try {
+            await wp.sendNotification(s.subscription as any, goalPayload);
+            alive.push(s);
+            sent++;
+          } catch (e: any) {
+            const code = e?.statusCode;
+            if (code === 404 || code === 410) continue; // expired subscription — drop it
+            alive.push(s);
+          }
+        }
+        rec.subscriptions = alive;
+        // Same rule as reminders: if every push failed, retry on a later
+        // scan instead of silently skipping the check-in.
+        if (sent > 0) {
+          const nowIso = new Date().toISOString();
+          for (const g of dueGoals) {
+            g.nextCheckinAt = nextCheckinFrom(new Date(now), (g.cadence || 'weekly') as GoalCadence).toISOString();
+            g.updatedAt = nowIso;
+          }
+          goalCheckins += dueGoals.length;
+        }
+        await sSet(key, rec);
+      }
     }
 
     if (degraded) await sSet(CRON_LAST_CHECK_KEY, Date.now());
@@ -142,6 +187,7 @@ export async function GET(req: Request) {
       ok: true,
       checked,
       notified,
+      goalCheckins,
       ...(degraded ? { cronMode: 'degraded-no-secret' } : {}),
     });
   } catch (e) {
