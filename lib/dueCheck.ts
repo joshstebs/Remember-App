@@ -28,14 +28,15 @@ function saveShown(ids: string[]): void {
   }
 }
 
-async function showLocal(title: string): Promise<void> {
+async function showLocal(title: string): Promise<boolean> {
   try {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    if (!('serviceWorker' in navigator)) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+    if (!('serviceWorker' in navigator)) return false;
     const reg = await navigator.serviceWorker.ready;
     await reg.showNotification('Remember', { body: title });
+    return true;
   } catch {
-    /* best-effort */
+    return false;
   }
 }
 
@@ -45,15 +46,15 @@ export async function checkDueLocal(): Promise<void> {
     const shown = new Set(loadShown());
     let changed = false;
     for (const r of loadReminders()) {
-      if (r.done || !r.dueAt || new Date(r.dueAt).getTime() > now) continue;
+      if (r.done || !r.dueAt || !(new Date(r.dueAt).getTime() <= now)) continue;
       if (r.recurrence) {
         // Recurring: notify once, then roll to the next occurrence.
-        await showLocal(r.title);
+        if (!(await showLocal(r.title))) continue;
         updateReminder(r.id, { dueAt: rollForward(r.dueAt, r.recurrence, now) });
         continue;
       }
       if (r.notified || shown.has(r.id)) continue;
-      await showLocal(r.title);
+      if (!(await showLocal(r.title))) continue;
       markNotified(r.id);
       shown.add(r.id);
       changed = true;
@@ -65,10 +66,10 @@ export async function checkDueLocal(): Promise<void> {
     const gshown = new Set(loadShown());
     let gchanged = false;
     for (const g of loadGoals()) {
-      if (g.archived || !g.nextCheckinAt || new Date(g.nextCheckinAt).getTime() > now) continue;
+      if (g.archived || !g.nextCheckinAt || !(new Date(g.nextCheckinAt).getTime() <= now)) continue;
       const marker = `goal:${g.id}:${g.nextCheckinAt}`;
       if (gshown.has(marker)) continue;
-      await showLocal(`Goal check-in: ${g.title} — how's it going?`);
+      if (!(await showLocal(`Goal check-in: ${g.title} — how's it going?`))) continue;
       advanceCheckin(g.id, new Date(now));
       gshown.add(marker);
       gchanged = true;

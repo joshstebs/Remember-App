@@ -91,58 +91,60 @@ export async function GET(req: Request) {
       const due = rec.reminders.filter(
         (r) => !r.done && r.dueAt && new Date(r.dueAt).getTime() <= now && !doneIds.includes(r.id)
       );
-      if (!due.length) continue;
+      const dueGoals = (rec.goals || []).filter(
+        (g) => !g.archived && g.nextCheckinAt && new Date(g.nextCheckinAt).getTime() <= now
+      );
+      if (!due.length && !dueGoals.length) continue;
 
-      const titles = due.map((r) => r.title);
-      const payload = JSON.stringify({
-        title: due.length === 1 ? 'Reminder due' : `${due.length} reminders due`,
-        body: titles.slice(0, 3).join(' • ') + (titles.length > 3 ? ` (+${titles.length - 3} more)` : ''),
-        url: '/',
-      });
+      if (due.length) {
+        const titles = due.map((r) => r.title);
+        const payload = JSON.stringify({
+          title: due.length === 1 ? 'Reminder due' : `${due.length} reminders due`,
+          body: titles.slice(0, 3).join(' • ') + (titles.length > 3 ? ` (+${titles.length - 3} more)` : ''),
+          url: '/',
+        });
 
-      const alive: typeof rec.subscriptions = [];
-      let sent = 0;
-      for (const s of rec.subscriptions) {
-        try {
-          await wp.sendNotification(s.subscription as any, payload);
-          alive.push(s);
-          sent++;
-        } catch (e: any) {
-          const code = e?.statusCode;
-          if (code === 404 || code === 410) continue; // expired subscription — drop it
-          alive.push(s);
+        const alive: typeof rec.subscriptions = [];
+        let sent = 0;
+        for (const s of rec.subscriptions) {
+          try {
+            await wp.sendNotification(s.subscription as any, payload);
+            alive.push(s);
+            sent++;
+          } catch (e: any) {
+            const code = e?.statusCode;
+            if (code === 404 || code === 410) continue; // expired subscription — drop it
+            alive.push(s);
+          }
+        }
+        rec.subscriptions = alive;
+
+        // If the push failed on every subscription, don't mark anything
+        // notified — a later scan retries instead of silently dropping it.
+        if (sent > 0) {
+
+          // Recurring reminders roll forward to their next occurrence instead of
+          // being marked as done; non-recurring ones join the notified list.
+          const nextDone = [...doneIds];
+          const nowIso = new Date().toISOString();
+          for (const r of due) {
+            if (r.recurrence && r.dueAt) {
+              r.dueAt = rollForward(r.dueAt, r.recurrence, now);
+              r.updatedAt = nowIso;
+              const i = nextDone.indexOf(r.id);
+              if (i >= 0) nextDone.splice(i, 1);
+            } else if (!nextDone.includes(r.id)) {
+              nextDone.push(r.id);
+            }
+          }
+          await sSet(notifiedKey(id), nextDone);
+          notified += due.length;
         }
       }
-      rec.subscriptions = alive;
-      await sSet(key, rec);
-
-      // If the push failed on every subscription, don't mark anything
-      // notified — a later scan retries instead of silently dropping it.
-      if (sent === 0) continue;
-
-      // Recurring reminders roll forward to their next occurrence instead of
-      // being marked as done; non-recurring ones join the notified list.
-      const nextDone = [...doneIds];
-      const nowIso = new Date().toISOString();
-      for (const r of due) {
-        if (r.recurrence && r.dueAt) {
-          r.dueAt = rollForward(r.dueAt, r.recurrence, now);
-          r.updatedAt = nowIso;
-          const i = nextDone.indexOf(r.id);
-          if (i >= 0) nextDone.splice(i, 1);
-        } else if (!nextDone.includes(r.id)) {
-          nextDone.push(r.id);
-        }
-      }
-      await sSet(notifiedKey(id), nextDone);
-      notified += due.length;
 
       // Goal check-ins: periodic nudges, not daily alarms. When a goal's
       // nextCheckinAt passes, push one "how's it going?" nudge and roll the
       // next check-in forward by its cadence.
-      const dueGoals = (rec.goals || []).filter(
-        (g) => !g.archived && g.nextCheckinAt && new Date(g.nextCheckinAt).getTime() <= now
-      );
       if (dueGoals.length) {
         const goalPayload = JSON.stringify({
           title: dueGoals.length === 1 ? 'Goal check-in' : `${dueGoals.length} goal check-ins`,
@@ -177,8 +179,9 @@ export async function GET(req: Request) {
           }
           goalCheckins += dueGoals.length;
         }
-        await sSet(key, rec);
       }
+      // Persist recurrence advances even when this dataset has no goals.
+      await sSet(key, rec);
     }
 
     if (degraded) await sSet(CRON_LAST_CHECK_KEY, Date.now());
