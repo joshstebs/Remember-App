@@ -36,6 +36,10 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
     const cur = byId.get(r.id);
     if (!cur || tsOf(r) > tsOf(cur)) byId.set(r.id, r);
   }
+  for (const [rid, deletedAt] of Object.entries(out.deleted)) {
+    const current = byId.get(rid);
+    if (current && deletedAt >= tsOf(current)) byId.delete(rid);
+  }
   out.reminders = [...byId.values()];
 
   // Goals merge mirrors reminders: tombstones win, otherwise newest updatedAt wins.
@@ -51,6 +55,10 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
     }
     const cur = gById.get(g.id);
     if (!cur || tsOf(g) > tsOf(cur)) gById.set(g.id, g);
+  }
+  for (const [gid, deletedAt] of Object.entries(out.deletedGoals)) {
+    const current = gById.get(gid);
+    if (current && deletedAt >= tsOf(current)) gById.delete(gid);
   }
   out.goals = [...gById.values()];
   return out;
