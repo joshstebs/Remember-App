@@ -77,4 +77,16 @@ describe('due push scan', () => {
     state.send.mockRejectedValueOnce({ statusCode: 503 });
     expect(await scan()).toMatchObject({ notified: 0, goalCheckins: 1 });
   });
+
+  it('honours foreground delivery but alerts again for a rescheduled occurrence', async () => {
+    const r = { ...reminder(), recurrence: null, notified: true };
+    state.records.set(key, { ...dataset(), reminders: [r] });
+    expect(await scan()).toMatchObject({ notified: 0 });
+    state.records.set(key, { ...dataset(), reminders: [{ ...r, notified: false }] });
+    // Old server versions tracked IDs, which must not suppress a reschedule.
+    state.records.set('remember:notified:fixture', [r.id]);
+    expect(await scan()).toMatchObject({ notified: 1 });
+    expect((state.records.get(key) as SyncRecord).reminders[0].notified).toBe(true);
+    expect(await scan()).toMatchObject({ notified: 0 });
+  });
 });
