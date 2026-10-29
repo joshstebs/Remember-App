@@ -30,7 +30,7 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
   for (const r of incoming.reminders || []) {
     const dts = out.deleted[r.id] || 0;
     if (dts >= tsOf(r)) {
-      byId.delete(r.id);
+      // Ignore a stale upload; the final tombstone pass checks the stored version.
       continue;
     }
     const cur = byId.get(r.id);
@@ -50,7 +50,6 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
   for (const g of incoming.goals || []) {
     const dts = out.deletedGoals[g.id] || 0;
     if (dts >= tsOf(g)) {
-      gById.delete(g.id);
       continue;
     }
     const cur = gById.get(g.id);
