@@ -26,7 +26,9 @@ export default function Chat() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setMessages(loadChat());
+    const saved = loadChat();
+    setMessages(saved);
+    apiHistory.current = saved.map((m) => ({ role: m.role, content: m.text }));
   }, []);
 
   useEffect(() => {
