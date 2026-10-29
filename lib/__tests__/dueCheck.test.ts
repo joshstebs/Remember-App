@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkDueLocal } from '../dueCheck';
-import { loadReminders, saveReminders } from '../store';
+import { loadReminders, saveReminders, updateReminder } from '../store';
 import { loadGoals, saveGoals } from '../goals';
 
 const NOW = '2026-10-13T12:00:00.000Z';
@@ -48,5 +48,29 @@ describe('foreground due reminders', () => {
     expect(send).toHaveBeenCalledOnce();
     expect(loadReminders()[0].notified).toBe(true);
     expect(loadReminders()[1].notified).toBeUndefined();
+  });
+
+  it('alerts again after a notified reminder is rescheduled', async () => {
+    saveGoals([]);
+    await checkDueLocal();
+    updateReminder('r', { dueAt: '2026-10-13T13:00:00.000Z' });
+    expect(loadReminders()[0].notified).toBe(false);
+    vi.setSystemTime(new Date('2026-10-13T13:00:00.000Z'));
+    await checkDueLocal();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(loadReminders()[0].updatedAt).toBe('2026-10-13T13:00:00.000Z');
+  });
+
+  it('coalesces overlapping checks into one delivery', async () => {
+    saveGoals([]);
+    let finish!: () => void;
+    send.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    const first = checkDueLocal();
+    const second = checkDueLocal();
+    expect(first).toBe(second);
+    await Promise.resolve();
+    finish();
+    await Promise.all([first, second]);
+    expect(send).toHaveBeenCalledOnce();
   });
 });
