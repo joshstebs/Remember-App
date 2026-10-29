@@ -86,7 +86,7 @@ export default function Reminders() {
     setSyncBusy(true);
     setSyncMsg('');
     enableSync(id);
-    const ok = await pullSync();
+    const ok = (await pullSync()) && (await pushSync());
     setSyncId(getSyncId());
     refresh();
     setLinkInput('');
@@ -168,9 +168,9 @@ export default function Reminders() {
             </code>
             <button
               className="text-btn"
-              onClick={() => {
+              onClick={async () => {
                 try {
-                  navigator.clipboard.writeText(syncId);
+                  await navigator.clipboard.writeText(syncId);
                   setSyncMsg('Sync ID copied — paste it on your other device.');
                 } catch {
                   setSyncMsg(`Sync ID: ${syncId}`);
