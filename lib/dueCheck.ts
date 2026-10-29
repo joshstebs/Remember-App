@@ -40,7 +40,15 @@ async function showLocal(title: string): Promise<boolean> {
   }
 }
 
-export async function checkDueLocal(): Promise<void> {
+let pending: Promise<void> | null = null;
+
+/** Coalesce mount, visibility and timer checks so an alert cannot race itself. */
+export function checkDueLocal(): Promise<void> {
+  if (!pending) pending = runDueCheck().finally(() => { pending = null; });
+  return pending;
+}
+
+async function runDueCheck(): Promise<void> {
   try {
     const now = Date.now();
     const shown = new Set(loadShown());
@@ -53,10 +61,11 @@ export async function checkDueLocal(): Promise<void> {
         updateReminder(r.id, { dueAt: rollForward(r.dueAt, r.recurrence, now) });
         continue;
       }
-      if (r.notified || shown.has(r.id)) continue;
+      const marker = `${r.id}:${r.dueAt}`;
+      if (r.notified || shown.has(marker)) continue;
       if (!(await showLocal(r.title))) continue;
       markNotified(r.id);
-      shown.add(r.id);
+      shown.add(marker);
       changed = true;
     }
     if (changed) saveShown([...shown]);
