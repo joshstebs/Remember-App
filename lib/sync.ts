@@ -2,10 +2,11 @@
 // No accounts: devices share a random sync ID. Deletions are tracked with
 // tombstones so a delete on one device isn't resurrected by another.
 
-import { loadReminders, saveReminders, type Reminder } from './store';
+import { loadReminders, saveReminders, notifyChanged, type Reminder } from './store';
 import {
   loadGoals,
   saveGoals,
+  notifyGoalsChanged,
   loadGoalDeletions,
   setGoalDeletions,
   type Goal,
@@ -114,12 +115,22 @@ function mergeRemote(remote: SyncPayload): void {
   }
   saveGoals([...gmap.values()]);
   setGoalDeletions(deletedGoals);
+  notifyChanged();
+  notifyGoalsChanged();
 }
 
 /** Upload local state to the server. Fire-and-forget safe. */
-export async function pushSync(): Promise<boolean> {
+let uploadQueue: Promise<unknown> = Promise.resolve();
+
+export function pushSync(): Promise<boolean> {
   const id = getSyncId();
-  if (!id) return false;
+  const task = uploadQueue.then(() => uploadSync(id));
+  uploadQueue = task.catch(() => false);
+  return task;
+}
+
+async function uploadSync(id: string | null): Promise<boolean> {
+  if (!id || id !== getSyncId()) return false;
   try {
     const payload: SyncPayload = {
       reminders: loadReminders(),
@@ -147,7 +158,9 @@ export async function pullSync(): Promise<boolean> {
     const res = await fetch(`/api/sync?id=${encodeURIComponent(id)}`);
     if (res.status === 404) return true; // nothing stored yet
     if (!res.ok) return false;
-    mergeRemote((await res.json()) as SyncPayload);
+    const remote = (await res.json()) as SyncPayload;
+    if (getSyncId() !== id) return false;
+    mergeRemote(remote);
     return true;
   } catch {
     return false;
