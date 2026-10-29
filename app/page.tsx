@@ -7,6 +7,7 @@ import Goals from '@/components/Goals';
 import PushBell from '@/components/PushBell';
 import { checkDueLocal } from '@/lib/dueCheck';
 import { healPushRegistration } from '@/lib/push';
+import { getSyncId, pushSync, pullSync } from '@/lib/sync';
 
 type Tab = 'chat' | 'reminders' | 'goals';
 
@@ -23,16 +24,36 @@ export default function Home() {
     }
     // Foreground due-reminder check (the server cron only runs daily on the
     // Hobby plan): on mount, when the tab becomes visible, and every 60s.
-    void checkDueLocal();
+    let stopped = false;
+    let checking = false;
+    const refresh = async () => {
+      if (stopped || checking) return;
+      checking = true;
+      try {
+        // Upload offline edits before pulling, then publish any alert advances.
+        if (getSyncId()) {
+          await pushSync();
+          if (stopped) return;
+          await pullSync();
+        }
+        if (stopped) return;
+        await checkDueLocal();
+        if (!stopped && getSyncId()) await pushSync();
+      } finally {
+        checking = false;
+      }
+    };
+    void refresh();
     // Adopt pre-existing push registrations into the sync dataset so the
     // server-side daily scan can reach this device.
     void healPushRegistration();
-    const t = setInterval(() => void checkDueLocal(), 60000);
+    const t = setInterval(() => void refresh(), 60000);
     const onVis = () => {
-      if (document.visibilityState === 'visible') void checkDueLocal();
+      if (document.visibilityState === 'visible') void refresh();
     };
     document.addEventListener('visibilitychange', onVis);
     return () => {
+      stopped = true;
       clearInterval(t);
       document.removeEventListener('visibilitychange', onVis);
     };
