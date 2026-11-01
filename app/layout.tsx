@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://remember.harbourandmain.com'),
+  alternates: { canonical: './' },
   title: 'Remember — AI Secretary',
   description: 'Reminder app and AI secretary chatbox with two-way voice conversation.',
   manifest: '/manifest.webmanifest',
