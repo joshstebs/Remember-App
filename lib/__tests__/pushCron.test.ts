@@ -5,6 +5,11 @@ const state = vi.hoisted(() => ({ records: new Map<string, unknown>(), send: vi.
 vi.mock('../kv', () => ({
   sGet: async (key: string) => structuredClone(state.records.get(key) ?? null),
   sSet: async (key: string, value: unknown) => { state.records.set(key, structuredClone(value)); },
+  sUpdate: async (key: string, update: (value: any) => any) => {
+    const value = update(structuredClone(state.records.get(key) ?? null));
+    if (value === null) state.records.delete(key);
+    else if (value !== undefined) state.records.set(key, structuredClone(value));
+  },
   sKeys: async (pattern: string) => [...state.records.keys()].filter(key => key.startsWith(pattern.slice(0, -1))),
   notifiedKey: (id: string) => `remember:notified:${id}`,
   isStorageNotConfigured: () => false,
@@ -78,6 +83,24 @@ describe('due push scan', () => {
     expect(await scan()).toMatchObject({ notified: 0, goalCheckins: 1 });
   });
 
+  it('preserves edits, deletions, and new subscriptions made during a push', async () => {
+    state.records.set(key, { ...dataset(), reminders: [reminder()], goals: [goal()] });
+    state.send.mockImplementationOnce(async () => {
+      const current = structuredClone(state.records.get(key) as SyncRecord);
+      current.reminders[0].title = 'Edited during delivery';
+      current.reminders[0].updatedAt = '2026-10-13T12:00:01.000Z';
+      current.goals = [];
+      current.subscriptions.push({ deviceId: 'tablet', subscription: { endpoint: 'https://push.example/tablet', keys: { auth: 'a', p256dh: 'p' } } });
+      state.records.set(key, current);
+    });
+    await scan();
+    const stored = state.records.get(key) as SyncRecord;
+    expect(stored.reminders[0].title).toBe('Edited during delivery');
+    expect(stored.reminders[0].dueAt).toBe(DUE);
+    expect(stored.goals).toEqual([]);
+    expect(stored.subscriptions.map((s) => s.deviceId)).toEqual(['phone', 'tablet']);
+  });
+
   it('honours foreground delivery but alerts again for a rescheduled occurrence', async () => {
     const r = { ...reminder(), recurrence: null, notified: true };
     state.records.set(key, { ...dataset(), reminders: [r] });
@@ -90,3 +113,4 @@ describe('due push scan', () => {
     expect(await scan()).toMatchObject({ notified: 0 });
   });
 });
+

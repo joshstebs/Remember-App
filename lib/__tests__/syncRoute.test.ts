@@ -5,6 +5,11 @@ const state = vi.hoisted(() => ({ records: new Map<string, unknown>() }));
 vi.mock('../kv', () => ({
   sGet: async (key: string) => structuredClone(state.records.get(key) ?? null),
   sSet: async (key: string, value: unknown) => { state.records.set(key, structuredClone(value)); },
+  sUpdate: async (key: string, update: (value: any) => any) => {
+    const value = update(structuredClone(state.records.get(key) ?? null));
+    if (value === null) state.records.delete(key);
+    else if (value !== undefined) state.records.set(key, structuredClone(value));
+  },
   sDel: async (key: string) => { state.records.delete(key); },
   syncKey: (id: string) => `remember:sync:${id}`,
   isStorageNotConfigured: () => false,
@@ -51,3 +56,4 @@ describe('sync deletions', () => {
     expect(stored.goals[0].updatedAt).toBe(newer);
   });
 });
+

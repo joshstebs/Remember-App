@@ -11,6 +11,7 @@
 import {
   sGet,
   sSet,
+  sUpdate,
   sKeys,
   syncKey,
   notifiedKey,
@@ -85,6 +86,7 @@ export async function GET(req: Request) {
     for (const key of keySet) {
       const rec = await sGet<SyncRecord>(key);
       if (!rec || !rec.subscriptions.length) continue;
+      const original = structuredClone(rec);
       checked++;
       const id = key.slice(key.startsWith('remember:sync:') ? 'remember:sync:'.length : 'remember:device:'.length);
       const doneIds = (await sGet<string[]>(notifiedKey(id))) || [];
@@ -142,7 +144,11 @@ export async function GET(req: Request) {
               r.updatedAt = nowIso;
             }
           }
-          await sSet(notifiedKey(id), nextDone);
+          const removed = doneIds.filter((marker) => !nextDone.includes(marker));
+          const added = nextDone.filter((marker) => !doneIds.includes(marker));
+          await sUpdate<string[]>(notifiedKey(id), (current) =>
+            [...new Set([...(current || []).filter((marker) => !removed.includes(marker)), ...added])]
+          );
           notified += due.length;
         }
       }
@@ -185,8 +191,31 @@ export async function GET(req: Request) {
           goalCheckins += dueGoals.length;
         }
       }
-      // Persist recurrence advances even when this dataset has no goals.
-      await sSet(key, rec);
+      // Merge the notification effects into the latest record. A user edit or
+      // deletion made during the network send must win over this snapshot.
+      await sUpdate<SyncRecord>(key, (current) => {
+        if (!current) return undefined;
+        const mergeItems = <T extends { id: string }>(latest: T[], before: T[], after: T[]): T[] => {
+          const oldById = new Map(before.map((item) => [item.id, item]));
+          const newById = new Map(after.map((item) => [item.id, item]));
+          return latest.map((item) => {
+            const old = oldById.get(item.id);
+            const next = newById.get(item.id);
+            return old && next && JSON.stringify(item) === JSON.stringify(old) ? next : item;
+          });
+        };
+        const expired = original.subscriptions.filter((entry) =>
+          !rec.subscriptions.some((alive) => JSON.stringify(alive) === JSON.stringify(entry))
+        );
+        return {
+          ...current,
+          reminders: mergeItems(current.reminders, original.reminders, rec.reminders),
+          goals: mergeItems(current.goals || [], original.goals || [], rec.goals || []),
+          subscriptions: current.subscriptions.filter((entry) =>
+            !expired.some((old) => JSON.stringify(old) === JSON.stringify(entry))
+          ),
+        };
+      });
     }
 
     if (degraded) await sSet(CRON_LAST_CHECK_KEY, Date.now());
@@ -203,3 +232,4 @@ export async function GET(req: Request) {
     throw e;
   }
 }
+
