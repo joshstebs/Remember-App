@@ -41,4 +41,13 @@ describe('sync deletions', () => {
     expect(stored.reminders).toHaveLength(1);
     expect(stored.goals).toEqual([goal]);
   });
+
+  it('does not let a deleted stale upload erase a newer stored edit', async () => {
+    const newer = '2026-10-14T12:00:00.000Z';
+    await upload({ reminders: [{ ...reminder, updatedAt: newer }], goals: [{ ...goal, updatedAt: newer }] });
+    await upload({ reminders: [reminder], goals: [goal], deleted: { r: DELETED }, deletedGoals: { g: DELETED } });
+    const stored = state.records.get(key) as SyncRecord;
+    expect(stored.reminders[0].updatedAt).toBe(newer);
+    expect(stored.goals[0].updatedAt).toBe(newer);
+  });
 });

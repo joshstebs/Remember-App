@@ -86,10 +86,12 @@ export async function GET(req: Request) {
       const rec = await sGet<SyncRecord>(key);
       if (!rec || !rec.subscriptions.length) continue;
       checked++;
-      const id = key.split(':').pop() as string;
+      const id = key.slice(key.startsWith('remember:sync:') ? 'remember:sync:'.length : 'remember:device:'.length);
       const doneIds = (await sGet<string[]>(notifiedKey(id))) || [];
       const due = rec.reminders.filter(
-        (r) => !r.done && r.dueAt && new Date(r.dueAt).getTime() <= now && !doneIds.includes(r.id)
+        (r) => !r.done && r.dueAt && new Date(r.dueAt).getTime() <= now &&
+          (r.recurrence || (!r.notified && !doneIds.includes(`${r.id}:${r.dueAt}`) &&
+            !(r.notified === undefined && doneIds.includes(r.id))))
       );
       const dueGoals = (rec.goals || []).filter(
         (g) => !g.archived && g.nextCheckinAt && new Date(g.nextCheckinAt).getTime() <= now
@@ -133,8 +135,11 @@ export async function GET(req: Request) {
               r.updatedAt = nowIso;
               const i = nextDone.indexOf(r.id);
               if (i >= 0) nextDone.splice(i, 1);
-            } else if (!nextDone.includes(r.id)) {
-              nextDone.push(r.id);
+            } else {
+              const marker = `${r.id}:${r.dueAt}`;
+              if (!nextDone.includes(marker)) nextDone.push(marker);
+              r.notified = true;
+              r.updatedAt = nowIso;
             }
           }
           await sSet(notifiedKey(id), nextDone);

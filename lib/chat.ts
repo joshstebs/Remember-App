@@ -75,7 +75,7 @@ export function loadChat(): DisplayMsg[] {
     const raw = localStorage.getItem(CHAT_KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr.filter((m) => m && (m.role === 'user' || m.role === 'assistant')) : [];
+    return Array.isArray(arr) ? arr.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string') : [];
   } catch {
     return [];
   }

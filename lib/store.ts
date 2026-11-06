@@ -84,7 +84,10 @@ export function updateReminder(
     if (r.id !== id) return r;
     const next: Reminder = { ...r, updatedAt: nowIso };
     if (typeof patch.title === 'string' && patch.title.trim()) next.title = patch.title.trim();
-    if (patch.dueAt !== undefined) next.dueAt = patch.dueAt;
+    if (patch.dueAt !== undefined) {
+      next.dueAt = patch.dueAt;
+      if (patch.dueAt !== r.dueAt) next.notified = false;
+    }
     if (patch.notes !== undefined) next.notes = patch.notes;
     if (patch.recurrence !== undefined) next.recurrence = patch.recurrence;
     return next;
@@ -110,6 +113,7 @@ export function deleteReminder(id: string): Reminder[] {
 }
 
 export function markNotified(id: string): void {
-  const all = loadReminders().map((r) => (r.id === id ? { ...r, notified: true } : r));
+  const all = loadReminders().map((r) => (r.id === id ? { ...r, notified: true, updatedAt: new Date().toISOString() } : r));
   persist(all);
+  notifyChanged();
 }
