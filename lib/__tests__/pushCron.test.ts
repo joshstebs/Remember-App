@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncRecord } from '../kv';
 
-const state = vi.hoisted(() => ({ records: new Map<string, unknown>(), send: vi.fn() }));
+const state = vi.hoisted(() => ({ records: new Map<string, unknown>(), send: vi.fn(), lease: null as string | null }));
 vi.mock('../kv', () => ({
   sGet: async (key: string) => structuredClone(state.records.get(key) ?? null),
   sSet: async (key: string, value: unknown) => { state.records.set(key, structuredClone(value)); },
@@ -10,6 +10,12 @@ vi.mock('../kv', () => ({
     if (value === null) state.records.delete(key);
     else if (value !== undefined) state.records.set(key, structuredClone(value));
   },
+  sAcquireLease: async (_key: string, token: string) => {
+    if (state.lease) return false;
+    state.lease = token;
+    return true;
+  },
+  sReleaseLease: async (_key: string, token: string) => { if (state.lease === token) state.lease = null; },
   sKeys: async (pattern: string) => [...state.records.keys()].filter(key => key.startsWith(pattern.slice(0, -1))),
   notifiedKey: (id: string) => `remember:notified:${id}`,
   isStorageNotConfigured: () => false,
@@ -47,6 +53,7 @@ describe('due push scan', () => {
     vi.setSystemTime(new Date(NOW));
     vi.stubEnv('CRON_SECRET', 'fixture-secret');
     state.records.clear();
+    state.lease = null;
     state.send.mockReset().mockResolvedValue(undefined);
   });
 
@@ -99,6 +106,21 @@ describe('due push scan', () => {
     expect(stored.reminders[0].dueAt).toBe(DUE);
     expect(stored.goals).toEqual([]);
     expect(stored.subscriptions.map((s) => s.deviceId)).toEqual(['phone', 'tablet']);
+  });
+
+  it('does not send duplicate notifications from overlapping scans', async () => {
+    state.records.set(key, { ...dataset(), reminders: [reminder()] });
+    let finish!: () => void;
+    let started!: () => void;
+    const sending = new Promise<void>((resolve) => { started = resolve; });
+    state.send.mockImplementationOnce(() => { started(); return new Promise<void>((resolve) => { finish = resolve; }); });
+    const first = scan();
+    await sending;
+    expect(await scan()).toMatchObject({ ok: true, skipped: 'already-running' });
+    expect(state.send).toHaveBeenCalledOnce();
+    finish();
+    expect(await first).toMatchObject({ notified: 1 });
+    expect(state.lease).toBeNull();
   });
 
   it('honours foreground delivery but alerts again for a rescheduled occurrence', async () => {

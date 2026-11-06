@@ -59,13 +59,23 @@ it.skipIf(process.env.REDIS_INTEGRATION !== '1')('preserves concurrent updates u
     return Response.json(pipelined ? [{ result: encoded }] : { result: encoded });
   }));
   try {
-    const { sUpdate } = await import('../kv');
+    const { sUpdate, sAcquireLease, sReleaseLease } = await import('../kv');
     type Record = { initial?: boolean; a?: boolean; b?: boolean };
     await Promise.all([
       sUpdate<Record>(key, (current) => ({ ...current, a: true })),
       sUpdate<Record>(key, (current) => ({ ...current, b: true })),
     ]);
     expect(JSON.parse(String(await redis(['GET', key])))).toEqual({ initial: true, a: true, b: true });
+    const lease = key + ':lease';
+    expect(await sAcquireLease(lease, 'owner-one', 60)).toBe(true);
+    expect(await sAcquireLease(lease, 'owner-two', 60)).toBe(false);
+    await sReleaseLease(lease, 'owner-two');
+    expect(await sAcquireLease(lease, 'owner-two', 60)).toBe(false);
+    await sReleaseLease(lease, 'owner-one');
+    expect(await sAcquireLease(lease, 'owner-two', 60)).toBe(true);
+    await sReleaseLease(lease, 'owner-one');
+    expect(await sAcquireLease(lease, 'owner-three', 60)).toBe(false);
+    await sReleaseLease(lease, 'owner-two');
   } finally {
     await redis(['DEL', key]);
   }

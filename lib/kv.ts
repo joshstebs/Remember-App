@@ -76,6 +76,7 @@ function getRawClient(): KvClient | null {
 }
 
 const mem = new Map<string, unknown>();
+const memoryLeases = new Map<string, { token: string; expiresAt: number }>();
 
 function requireStorage(): void {
   if (!getClient() && process.env.NODE_ENV === 'production') {
@@ -148,6 +149,32 @@ export async function sUpdate<T>(key: string, update: (current: T | null) => T |
     if (Number(written) === 1) return;
   }
   throw new Error('Concurrent storage updates prevented this operation; retry.');
+}
+
+/** Acquire an expiring, owner-token lease for work that must not overlap. */
+export async function sAcquireLease(key: string, token: string, ttlSeconds: number): Promise<boolean> {
+  requireStorage();
+  const kv = getRawClient();
+  if (kv) return (await kv.set(key, token, { nx: true, ex: ttlSeconds })) === 'OK';
+  const previous = memoryLeases.get(key);
+  if (previous && previous.expiresAt > Date.now()) return false;
+  memoryLeases.set(key, { token, expiresAt: Date.now() + ttlSeconds * 1000 });
+  return true;
+}
+
+/** Only the current owner can release a lease, even after it has expired. */
+export async function sReleaseLease(key: string, token: string): Promise<void> {
+  requireStorage();
+  const kv = getRawClient();
+  if (kv) {
+    await kv.eval<string[], number>(
+      "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",
+      [key],
+      [token]
+    );
+    return;
+  }
+  if (memoryLeases.get(key)?.token === token) memoryLeases.delete(key);
 }
 
 export async function sDel(key: string): Promise<void> {
