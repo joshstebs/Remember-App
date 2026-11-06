@@ -53,4 +53,14 @@ describe('atomic JSON updates', () => {
     await expect(sUpdate<{ version: number }>('key', (current) => ({ version: current!.version + 1 }))).rejects.toThrow('Concurrent storage updates');
     expect(JSON.parse(backend.records.get('key')!)).toEqual({ version: 16 });
   });
+
+  it('does not recreate a record deleted during an update', async () => {
+    vi.stubEnv('KV_REST_API_URL', 'https://kv.example');
+    vi.stubEnv('KV_REST_API_TOKEN', 'fixture');
+    const { sUpdate } = await import('../kv');
+    backend.records.set('key', '{"version":1}');
+    backend.beforeCompare = () => { backend.beforeCompare = null; backend.records.delete('key'); };
+    await expect(sUpdate<{ version: number }>('key', () => ({ version: 2 }))).rejects.toThrow('deleted during an update');
+    expect(backend.records.has('key')).toBe(false);
+  });
 });

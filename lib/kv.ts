@@ -131,8 +131,13 @@ export async function sUpdate<T>(key: string, update: (current: T | null) => T |
     else mem.set(key, structuredClone(next));
     return;
   }
+  let observedExisting = false;
   for (let attempt = 0; attempt < 16; attempt++) {
     const raw = await kv.get<string>(key);
+    if (raw === null && observedExisting) {
+      throw new Error('The record was deleted during an update; retry.');
+    }
+    if (raw !== null) observedExisting = true;
     const current = raw === null ? null : JSON.parse(raw) as T;
     const next = update(current);
     if (next === undefined) return;
