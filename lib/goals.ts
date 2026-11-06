@@ -34,7 +34,14 @@ export function nextCheckinFrom(from: Date, cadence: GoalCadence): Date {
   const d = new Date(from.getTime());
   if (cadence === 'weekly') d.setDate(d.getDate() + 7);
   else if (cadence === 'biweekly') d.setDate(d.getDate() + 14);
-  else d.setMonth(d.getMonth() + 1);
+  else {
+    // Set the day first so January 31 cannot overflow past February.
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + 1);
+    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, lastDay));
+  }
   return d;
 }
 
@@ -147,7 +154,10 @@ export function updateGoal(id: string, patch: Partial<Pick<Goal, 'title' | 'desc
     if (typeof patch.title === 'string' && patch.title.trim()) next.title = patch.title.trim();
     if (patch.description !== undefined) next.description = patch.description?.trim() || undefined;
     if (patch.targetDate !== undefined) next.targetDate = patch.targetDate;
-    if (patch.cadence) next.cadence = patch.cadence;
+    if (patch.cadence && patch.cadence !== g.cadence) {
+      next.cadence = patch.cadence;
+      next.nextCheckinAt = nextCheckinFrom(new Date(nowIso), patch.cadence).toISOString();
+    }
     if (typeof patch.archived === 'boolean') next.archived = patch.archived;
     return next;
   });
@@ -192,3 +202,4 @@ export function deleteGoal(id: string): Goal[] {
   notifyGoalsChanged();
   return all;
 }
+
