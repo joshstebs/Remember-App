@@ -73,6 +73,8 @@ it.skipIf(process.env.REDIS_INTEGRATION !== '1')('preserves concurrent updates u
     expect(await sAcquireLease(lease, 'owner-two', 60)).toBe(false);
     await sReleaseLease(lease, 'owner-one');
     expect(await sAcquireLease(lease, 'owner-two', 60)).toBe(true);
+    await sReleaseLease(lease, 'owner-one');
+    expect(await sAcquireLease(lease, 'owner-three', 60)).toBe(false);
     await sReleaseLease(lease, 'owner-two');
   } finally {
     await redis(['DEL', key]);
