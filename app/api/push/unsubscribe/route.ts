@@ -3,9 +3,7 @@
 // subscriptions (used by the device-management UI in PushBell).
 
 import {
-  sGet,
-  sSet,
-  sDel,
+  sUpdate,
   syncKey,
   deviceKey,
   isStorageNotConfigured,
@@ -27,15 +25,16 @@ export async function POST(req: Request) {
   const target = String(targetDeviceId || deviceId);
   const key = syncId ? syncKey(String(syncId)) : deviceKey(String(deviceId));
   try {
-    const rec = await sGet<SyncRecord>(key);
-    if (rec) {
-      rec.subscriptions = rec.subscriptions.filter((s) => s.deviceId !== target);
-      if (!syncId && rec.subscriptions.length === 0) await sDel(key);
-      else await sSet(key, rec);
-    }
+    await sUpdate<SyncRecord>(key, (rec) => {
+      if (!rec) return undefined;
+      const subscriptions = rec.subscriptions.filter((s) => s.deviceId !== target);
+      if (!syncId && subscriptions.length === 0) return null;
+      return { ...rec, subscriptions };
+    });
     return Response.json({ ok: true, removed: target });
   } catch (e) {
     if (isStorageNotConfigured(e)) return storageMissingResponse();
     throw e;
   }
 }
+

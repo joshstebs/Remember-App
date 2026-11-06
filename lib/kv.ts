@@ -57,6 +57,7 @@ export function storageMissingResponse(): Response {
 type KvClient = ReturnType<typeof createClient>;
 
 let client: KvClient | null | undefined;
+let rawClient: KvClient | null | undefined;
 
 function getClient(): KvClient | null {
   if (client !== undefined) return client;
@@ -64,6 +65,14 @@ function getClient(): KvClient | null {
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   client = url && token ? createClient({ url, token }) : null;
   return client;
+}
+
+function getRawClient(): KvClient | null {
+  if (rawClient !== undefined) return rawClient;
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  rawClient = url && token ? createClient({ url, token, automaticDeserialization: false, enableAutoPipelining: false }) : null;
+  return rawClient;
 }
 
 const mem = new Map<string, unknown>();
@@ -95,6 +104,47 @@ export async function sSet(key: string, value: unknown): Promise<void> {
   mem.set(key, value);
 }
 
+// Compare the exact stored bytes, not re-serialized JSON: older writers may
+// have used different whitespace or key ordering. The script is atomic.
+const COMPARE_AND_WRITE = `
+local current = redis.call('GET', KEYS[1])
+if (ARGV[1] == '0' and current ~= false) or
+   (ARGV[1] == '1' and current ~= ARGV[2]) then return 0 end
+if ARGV[3] == 'delete' then redis.call('DEL', KEYS[1])
+else redis.call('SET', KEYS[1], ARGV[4]) end
+return 1
+`;
+
+/**
+ * Atomically update a JSON record. The callback may be retried on conflict;
+ * it must be pure and must not perform network requests or other side effects.
+ * Returning undefined leaves the record unchanged; null deletes it.
+ */
+export async function sUpdate<T>(key: string, update: (current: T | null) => T | null | undefined): Promise<void> {
+  requireStorage();
+  const kv = getRawClient();
+  if (!kv) {
+    const current = mem.has(key) ? structuredClone(mem.get(key) as T) : null;
+    const next = update(current);
+    if (next === undefined) return;
+    if (next === null) mem.delete(key);
+    else mem.set(key, structuredClone(next));
+    return;
+  }
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const raw = await kv.get<string>(key);
+    const current = raw === null ? null : JSON.parse(raw) as T;
+    const next = update(current);
+    if (next === undefined) return;
+    const written = await kv.eval<string[], number>(COMPARE_AND_WRITE, [key], [
+      raw === null ? '0' : '1', raw ?? '', next === null ? 'delete' : 'set',
+      next === null ? '' : JSON.stringify(next),
+    ]);
+    if (Number(written) === 1) return;
+  }
+  throw new Error('Concurrent storage updates prevented this operation; retry.');
+}
+
 export async function sDel(key: string): Promise<void> {
   requireStorage();
   const kv = getClient();
@@ -116,3 +166,4 @@ export async function sKeys(pattern: string): Promise<string[]> {
 export const syncKey = (id: string) => `remember:sync:${id}`;
 export const deviceKey = (deviceId: string) => `remember:device:${deviceId}`;
 export const notifiedKey = (id: string) => `remember:notified:${id}`;
+

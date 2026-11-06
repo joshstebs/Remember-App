@@ -1,7 +1,7 @@
 // Cross-device sync storage. No accounts: the sync ID in the request is the key.
 // Server merges per-reminder by updatedAt; deletions win via tombstones.
 
-import { sGet, sSet, sDel, syncKey, isStorageNotConfigured, storageMissingResponse, type SyncRecord } from '@/lib/kv';
+import { sGet, sUpdate, sDel, syncKey, isStorageNotConfigured, storageMissingResponse, type SyncRecord } from '@/lib/kv';
 
 export const dynamic = 'force-dynamic';
 
@@ -88,16 +88,14 @@ export async function PUT(req: Request) {
   if (!Array.isArray(body?.reminders)) return Response.json({ error: 'Missing reminders.' }, { status: 400 });
   try {
     const key = syncKey(id);
-    const existing = (await sGet<SyncRecord>(key)) || emptyRecord();
-    const next = merge(existing, {
+    await sUpdate<SyncRecord>(key, (existing) => merge(existing || emptyRecord(), {
       reminders: body.reminders,
       deleted: body.deleted,
       // Goals are optional for older clients that only sync reminders.
       goals: Array.isArray(body.goals) ? body.goals : undefined,
       deletedGoals: body.deletedGoals,
       updatedAt: body.updatedAt,
-    });
-    await sSet(key, next);
+    }));
     return Response.json({ ok: true });
   } catch (e) {
     if (isStorageNotConfigured(e)) return storageMissingResponse();
@@ -116,3 +114,4 @@ export async function DELETE(req: Request) {
     throw e;
   }
 }
+
