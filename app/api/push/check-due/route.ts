@@ -12,6 +12,8 @@ import {
   sGet,
   sSet,
   sUpdate,
+  sAcquireLease,
+  sReleaseLease,
   sKeys,
   syncKey,
   notifiedKey,
@@ -30,6 +32,8 @@ export const dynamic = 'force-dynamic';
 // scheduled Vercel Cron runs once daily, well outside this window.
 const DEGRADED_MIN_INTERVAL_MS = 15 * 60 * 1000;
 const CRON_LAST_CHECK_KEY = 'remember:cron:last-check-due';
+const CRON_LEASE_KEY = 'remember:cron:check-due-lease';
+const CRON_LEASE_SECONDS = 15 * 60;
 
 function authorized(req: Request, secret: string): boolean {
   const url = new URL(req.url);
@@ -53,7 +57,13 @@ export async function GET(req: Request) {
   const wp = getWebPush();
   if (!wp) return Response.json({ error: 'Push not configured (VAPID keys missing).' }, { status: 503 });
 
+  let leaseToken: string | null = null;
   try {
+    const token = crypto.randomUUID();
+    if (!(await sAcquireLease(CRON_LEASE_KEY, token, CRON_LEASE_SECONDS))) {
+      return Response.json({ ok: true, skipped: 'already-running' }, { status: 202 });
+    }
+    leaseToken = token;
     if (degraded) {
       const last = (await sGet<number>(CRON_LAST_CHECK_KEY)) ?? 0;
       const remaining = DEGRADED_MIN_INTERVAL_MS - (Date.now() - last);
@@ -230,6 +240,11 @@ export async function GET(req: Request) {
   } catch (e) {
     if (isStorageNotConfigured(e)) return storageMissingResponse();
     throw e;
+  } finally {
+    if (leaseToken) {
+      try { await sReleaseLease(CRON_LEASE_KEY, leaseToken); }
+      catch (error) { console.error('Failed to release due-scan lease', error); }
+    }
   }
 }
 
