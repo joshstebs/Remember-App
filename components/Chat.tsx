@@ -2,7 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { agentReply, loadChat, persistChat, ApiMsg, DisplayMsg } from '@/lib/chat';
-import { createListener, speak, cancelSpeech, voiceSupported, ensureVoices, Listener } from '@/lib/voice';
+import { createListener, speak, cancelSpeech, voiceSupported, ensureVoices, claimVoiceSession, Listener } from '@/lib/voice';
 import { voiceReducer } from '@/lib/voiceMachine';
 
 const SUGGESTIONS = [
@@ -19,6 +19,7 @@ export default function Chat() {
   const [voiceState, dispatchVoice] = useReducer(voiceReducer, 'idle');
   const [ended, setEnded] = useState(false); // transient "Voice chat ended" announcement
   const [notice, setNotice] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
 
   const apiHistory = useRef<ApiMsg[]>([]);
   const voiceOnRef = useRef(false);
@@ -29,6 +30,7 @@ export default function Chat() {
     const saved = loadChat();
     setMessages(saved);
     apiHistory.current = saved.map((m) => ({ role: m.role, content: m.text }));
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export default function Chat() {
 
   async function sendText() {
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text || busy || !hydrated) return;
     setInput('');
     await runTurn(text);
   }
@@ -127,7 +129,7 @@ export default function Chat() {
       setNotice('VOICE_UNSUPPORTED');
       return;
     }
-    voiceOnRef.current = true;
+    if (!claimVoiceSession(voiceOnRef)) return;
     setVoiceOn(true);
     setNotice(null);
     setEnded(false);
@@ -176,7 +178,7 @@ export default function Chat() {
         {voiceAnnouncement}
       </div>
       {notice === 'NO_API_KEY' && (
-        <div className="notice">
+        <div className="notice" role="alert">
           <strong>One-time setup needed.</strong>
           <p>
             Add your <code>OPENAI_API_KEY</code> as an environment variable wherever this app is hosted (Vercel → Project
@@ -184,8 +186,20 @@ export default function Chat() {
           </p>
         </div>
       )}
+      {notice === 'AI_AUTH' && (
+        <div className="notice" role="alert">
+          <strong>The AI key was rejected.</strong>
+          <p>Check OPENAI_API_KEY on the server, then redeploy. Reminders already on this device are untouched.</p>
+        </div>
+      )}
+      {notice === 'AI_REQUEST_FAILED' && (
+        <div className="notice" role="alert">
+          <strong>The secretary couldn&apos;t answer.</strong>
+          <p>The AI service had a problem. Your reminders are still on this device. Try again in a moment.</p>
+        </div>
+      )}
       {notice === 'VOICE_UNSUPPORTED' && (
-        <div className="notice">
+        <div className="notice" role="alert">
           <strong>Voice needs Chrome.</strong>
           <p>
             The microphone only works in Chrome or Edge (including Chrome on Android) over a secure connection. You can
@@ -193,17 +207,27 @@ export default function Chat() {
           </p>
         </div>
       )}
-      {notice && notice !== 'NO_API_KEY' && notice !== 'VOICE_UNSUPPORTED' && <div className="notice">{notice}</div>}
+      {notice && !['NO_API_KEY', 'AI_AUTH', 'AI_REQUEST_FAILED', 'VOICE_UNSUPPORTED'].includes(notice) && (
+        <div className="notice" role="alert">
+          {notice}
+        </div>
+      )}
 
       <div className="messages">
-        {messages.length === 0 && (
+        {!hydrated && (
+          <div className="empty" role="status">
+            <div className="empty-orb" aria-hidden />
+            <h2>Loading your conversation…</h2>
+          </div>
+        )}
+        {hydrated && messages.length === 0 && (
           <div className="empty">
             <div className="empty-orb" aria-hidden />
             <h2>Hey, I&apos;m Remember.</h2>
             <p>Your AI secretary. Talk to me or type — I&apos;ll keep track of reminders and things you want to remember.</p>
             <div className="chips">
               {SUGGESTIONS.map((s) => (
-                <button key={s} className="chip" onClick={() => runTurn(s)} disabled={busy}>
+                <button key={s} type="button" className="chip" onClick={() => runTurn(s)} disabled={busy || !hydrated}>
                   {s}
                 </button>
               ))}
@@ -248,12 +272,13 @@ export default function Chat() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') sendText();
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) sendText();
           }}
-          placeholder="Type a message…"
+          placeholder={hydrated ? 'Type a message…' : 'Loading…'}
           aria-label="Type a message"
+          disabled={!hydrated}
         />
-        <button className="send-btn" onClick={sendText} disabled={busy || !input.trim()} aria-label="Send">
+        <button type="button" className="send-btn" onClick={sendText} disabled={!hydrated || busy || !input.trim()} aria-label="Send">
           ↑
         </button>
       </div>

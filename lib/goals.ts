@@ -2,6 +2,8 @@
 // A goal is a longer-horizon objective (e.g. "pay down my line of credit")
 // with periodic AI-assisted check-ins, not daily reminders.
 
+import { noteStorageWrite } from './storageWrite';
+
 export type GoalCadence = 'weekly' | 'biweekly' | 'monthly';
 
 export interface GoalCheckin {
@@ -51,19 +53,32 @@ export const CADENCE_LABEL: Record<GoalCadence, string> = {
   monthly: 'Monthly',
 };
 
+function asGoal(raw: any): Goal | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id) return null;
+  const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : '1970-01-01T00:00:00.000Z';
+  const cadence: GoalCadence =
+    raw.cadence === 'weekly' || raw.cadence === 'biweekly' || raw.cadence === 'monthly' ? raw.cadence : 'weekly';
+  return {
+    id: raw.id,
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : 'Untitled',
+    description: typeof raw.description === 'string' ? raw.description : undefined,
+    targetDate: typeof raw.targetDate === 'string' ? raw.targetDate : null,
+    cadence,
+    nextCheckinAt: typeof raw.nextCheckinAt === 'string' ? raw.nextCheckinAt : createdAt,
+    checkins: Array.isArray(raw.checkins) ? raw.checkins.filter((c: any) => c && typeof c.at === 'string') : [],
+    archived: !!raw.archived,
+    createdAt,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : createdAt,
+  };
+}
+
 export function loadGoals(): Goal[] {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
-    return arr.map((g: any) => ({
-      ...g,
-      cadence: g.cadence === 'weekly' || g.cadence === 'biweekly' || g.cadence === 'monthly' ? g.cadence : 'weekly',
-      checkins: Array.isArray(g.checkins) ? g.checkins : [],
-      archived: !!g.archived,
-      updatedAt: typeof g.updatedAt === 'string' ? g.updatedAt : g.createdAt || new Date().toISOString(),
-    }));
+    return arr.map(asGoal).filter((g): g is Goal => !!g);
   } catch {
     return [];
   }
@@ -72,8 +87,9 @@ export function loadGoals(): Goal[] {
 function persist(all: Goal[]): Goal[] {
   try {
     localStorage.setItem(KEY, JSON.stringify(all));
+    noteStorageWrite(true);
   } catch {
-    /* storage unavailable */
+    noteStorageWrite(false);
   }
   return all;
 }
@@ -119,9 +135,16 @@ export function addGoal(input: {
   const all = loadGoals();
   const nowIso = new Date().toISOString();
   const cadence = input.cadence || 'weekly';
+  const title = input.title.trim() || 'Untitled';
+  const recent = all.find((g) => {
+    if (g.archived || g.title !== title || g.cadence !== cadence) return false;
+    const created = new Date(g.createdAt).getTime();
+    return !isNaN(created) && Date.now() - created < 1500;
+  });
+  if (recent) return recent;
   const g: Goal = {
     id: uid(),
-    title: input.title.trim(),
+    title,
     description: input.description?.trim() || undefined,
     targetDate: input.targetDate || null,
     cadence,
@@ -198,6 +221,21 @@ export function advanceCheckin(id: string, now: Date = new Date()): Goal[] {
 
 export function deleteGoal(id: string): Goal[] {
   const all = loadGoals().filter((g) => g.id !== id);
+  persist(all);
+  notifyGoalsChanged();
+  return all;
+}
+
+export function forgetGoalDeletion(id: string): void {
+  const d = loadGoalDeletions();
+  if (!(id in d)) return;
+  delete d[id];
+  saveGoalDeletions(d);
+}
+
+export function restoreGoal(goal: Goal): Goal[] {
+  const all = loadGoals().filter((g) => g.id !== goal.id);
+  all.push({ ...goal, updatedAt: new Date().toISOString() });
   persist(all);
   notifyGoalsChanged();
   return all;

@@ -2,7 +2,7 @@
 // No accounts: devices share a random sync ID. Deletions are tracked with
 // tombstones so a delete on one device isn't resurrected by another.
 
-import { loadReminders, saveReminders, notifyChanged, type Reminder } from './store';
+import { loadReminders, restoreReminder, saveReminders, notifyChanged, type Reminder } from './store';
 import {
   loadGoals,
   saveGoals,
@@ -71,6 +71,19 @@ export function recordDeletion(id: string): void {
   const d = loadDeleted();
   d[id] = Date.now();
   saveDeleted(d);
+}
+
+export function forgetDeletion(id: string): void {
+  const d = loadDeleted();
+  if (!(id in d)) return;
+  delete d[id];
+  saveDeleted(d);
+}
+
+/** Put a deleted reminder back and drop its local tombstone. The restored copy is newer, so sync keeps it. */
+export function undoReminderDelete(reminder: Reminder): void {
+  forgetDeletion(reminder.id);
+  restoreReminder(reminder);
 }
 
 const tsOf = (r: { updatedAt?: string; createdAt?: string }): number => {
@@ -143,6 +156,7 @@ async function uploadSync(id: string | null): Promise<boolean> {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, ...payload }),
+      signal: AbortSignal.timeout(15000),
     });
     return res.ok;
   } catch {
@@ -155,7 +169,7 @@ export async function pullSync(): Promise<boolean> {
   const id = getSyncId();
   if (!id) return false;
   try {
-    const res = await fetch(`/api/sync?id=${encodeURIComponent(id)}`);
+    const res = await fetch(`/api/sync?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(15000) });
     if (res.status === 404) return true; // nothing stored yet
     if (!res.ok) return false;
     const remote = (await res.json()) as SyncPayload;

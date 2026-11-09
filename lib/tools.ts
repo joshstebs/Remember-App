@@ -1,7 +1,7 @@
 // AI tool definitions (OpenAI function-calling format) + client-side execution.
 // Tools run in the browser against localStorage so reminders stay on-device.
 
-import { addReminder, loadReminders, toggleReminder, deleteReminder, updateReminder } from './store';
+import { addReminder, completeReminder, loadReminders, deleteReminder, updateReminder } from './store';
 import {
   addGoal,
   loadGoals,
@@ -182,7 +182,7 @@ export const TOOL_DEFS: any[] = [
   },
 ];
 
-function findByIdOrTitle(id?: string, title?: string) {
+function findByIdOrTitle(id?: string, title?: string, opts?: { includeDone?: boolean }) {
   const all = loadReminders();
   if (id) {
     const hit = all.find((r) => r.id === id);
@@ -190,7 +190,7 @@ function findByIdOrTitle(id?: string, title?: string) {
   }
   if (title) {
     const t = title.toLowerCase();
-    const hits = all.filter((r) => !r.done && r.title.toLowerCase().includes(t));
+    const hits = all.filter((r) => (opts?.includeDone || !r.done) && r.title.toLowerCase().includes(t));
     if (hits.length === 1) return hits[0];
     if (hits.length > 1) return { ambiguous: hits.map((r) => ({ id: r.id, title: r.title })) } as any;
   }
@@ -276,12 +276,14 @@ export function executeTool(name: string, args: any): any {
       const hit: any = findByIdOrTitle(args?.id, args?.title);
       if (!hit) return { ok: false, error: 'No matching reminder found.' };
       if (hit.ambiguous) return { ok: false, error: 'Multiple matches — ask which one.', matches: hit.ambiguous };
-      toggleReminder(hit.id);
+      if (hit.done) return { ok: true, alreadyDone: true, completed: summarize(hit) };
+      completeReminder(hit.id);
+      const updated = loadReminders().find((r) => r.id === hit.id);
       void pushSync();
-      return { ok: true, completed: summarize({ ...hit, done: true }) };
+      return { ok: true, completed: updated ? summarize(updated) : summarize({ ...hit, done: true }) };
     }
     case 'delete_reminder': {
-      const hit: any = findByIdOrTitle(args?.id, args?.title);
+      const hit: any = findByIdOrTitle(args?.id, args?.title, { includeDone: true });
       if (!hit) return { ok: false, error: 'No matching reminder found.' };
       if (hit.ambiguous) return { ok: false, error: 'Multiple matches — ask which one.', matches: hit.ambiguous };
       deleteReminder(hit.id);

@@ -1,6 +1,8 @@
 // Send a test push to this device's subscriptions.
 
 import { sGet, syncKey, deviceKey, isStorageNotConfigured, storageMissingResponse, type SyncRecord } from '@/lib/kv';
+import { validRecordId } from '@/lib/ids';
+import { isSafePushEndpoint } from '@/lib/pushEndpoint';
 import { getWebPush } from '@/lib/webpush';
 
 export const dynamic = 'force-dynamic';
@@ -15,10 +17,15 @@ export async function POST(req: Request) {
     body = {};
   }
   const { deviceId, syncId } = body || {};
-  const key = syncId ? syncKey(String(syncId)) : deviceKey(String(deviceId || ''));
+  if (syncId ? !validRecordId(syncId) : !validRecordId(deviceId)) {
+    return Response.json({ error: 'Missing sync id or device id.' }, { status: 400 });
+  }
+  const key = syncId ? syncKey(syncId) : deviceKey(deviceId);
   try {
     const rec = await sGet<SyncRecord>(key);
-    const subs = (rec?.subscriptions || []).filter((s) => !deviceId || s.deviceId === String(deviceId));
+    const subs = (rec?.subscriptions || []).filter(
+      (s) => (!deviceId || s.deviceId === String(deviceId)) && isSafePushEndpoint(s.subscription?.endpoint)
+    );
     if (!subs.length) return Response.json({ error: 'No subscriptions found.' }, { status: 404 });
     let sent = 0;
     for (const s of subs) {

@@ -14,8 +14,8 @@ Reminder app and AI secretary chatbox with two-way voice conversation, ChatGPT-v
 
 - Frontend: Next.js (App Router) + TypeScript, mobile-first dark UI.
 - Voice in/out: Web Speech API — free, no extra keys. (Chrome/Edge, including Chrome on Android, over HTTPS.)
-- Brain: OpenAI (`gpt-4o-mini` by default) with function calling. Reminder tools execute in the browser against localStorage, so your reminders stay on-device.
-- Reminders + chat history persist in the browser. No database yet.
+- Brain: OpenAI (`gpt-5.6-luna` by default, override with `OPENAI_MODEL`) with function calling. Reminder tools execute in the browser against localStorage. Turn on cross-device sync to keep a copy in your own KV store.
+- Reminders, goals, and chat history persist in the browser. Sync is optional.
 
 ## Run it locally
 

@@ -1,5 +1,7 @@
 // Local reminder storage (localStorage). v1 keeps everything on-device.
 
+import { noteStorageWrite } from './storageWrite';
+
 export interface Reminder {
   id: string;
   title: string;
@@ -18,17 +20,29 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
+function asReminder(raw: any): Reminder | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id) return null;
+  const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : '1970-01-01T00:00:00.000Z';
+  return {
+    id: raw.id,
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : 'Untitled',
+    dueAt: typeof raw.dueAt === 'string' ? raw.dueAt : null,
+    notes: typeof raw.notes === 'string' ? raw.notes : undefined,
+    done: !!raw.done,
+    createdAt,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : createdAt,
+    notified: typeof raw.notified === 'boolean' ? raw.notified : undefined,
+    recurrence: raw.recurrence === 'daily' || raw.recurrence === 'weekly' ? raw.recurrence : undefined,
+  };
+}
+
 export function loadReminders(): Reminder[] {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
-    // Migrate older reminders that lack updatedAt.
-    return arr.map((r: any) => ({
-      ...r,
-      updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : r.createdAt || new Date().toISOString(),
-    }));
+    return arr.map(asReminder).filter((r): r is Reminder => !!r);
   } catch {
     return [];
   }
@@ -41,10 +55,26 @@ export function saveReminders(all: Reminder[]): Reminder[] {
 function persist(all: Reminder[]): Reminder[] {
   try {
     localStorage.setItem(KEY, JSON.stringify(all));
+    noteStorageWrite(true);
   } catch {
-    /* storage unavailable */
+    noteStorageWrite(false);
   }
   return all;
+}
+
+const DUP_WINDOW_MS = 1500;
+
+function recentDuplicate(all: Reminder[], title: string, dueAt: string | null, recurrence: Reminder['recurrence']): Reminder | null {
+  const cutoff = Date.now() - DUP_WINDOW_MS;
+  return (
+    all.find((r) => {
+      if (r.done || r.title !== title) return false;
+      if ((r.dueAt || null) !== dueAt) return false;
+      if ((r.recurrence || null) !== (recurrence || null)) return false;
+      const created = new Date(r.createdAt).getTime();
+      return !isNaN(created) && created >= cutoff;
+    }) || null
+  );
 }
 
 export function notifyChanged(): void {
@@ -58,15 +88,20 @@ export function notifyChanged(): void {
 export function addReminder(input: { title: string; dueAt?: string | null; notes?: string; recurrence?: 'daily' | 'weekly' | null }): Reminder {
   const all = loadReminders();
   const nowIso = new Date().toISOString();
+  const title = input.title.trim();
+  const dueAt = input.dueAt || null;
+  const recurrence = input.recurrence || null;
+  const dup = title ? recentDuplicate(all, title, dueAt, recurrence) : null;
+  if (dup) return dup;
   const r: Reminder = {
     id: uid(),
-    title: input.title,
-    dueAt: input.dueAt || null,
+    title: title || 'Untitled',
+    dueAt,
     notes: input.notes,
     done: false,
     createdAt: nowIso,
     updatedAt: nowIso,
-    recurrence: input.recurrence || null,
+    recurrence,
   };
   all.push(r);
   persist(all);
@@ -92,6 +127,30 @@ export function updateReminder(
     if (patch.recurrence !== undefined) next.recurrence = patch.recurrence;
     return next;
   });
+  persist(all);
+  notifyChanged();
+  return all;
+}
+
+/** Mark a reminder done. A second call leaves it done — it does not reopen the item. */
+export function completeReminder(id: string): Reminder[] {
+  const nowIso = new Date().toISOString();
+  let changed = false;
+  const all = loadReminders().map((r) => {
+    if (r.id !== id || r.done) return r;
+    changed = true;
+    return { ...r, done: true, updatedAt: nowIso };
+  });
+  if (!changed) return all;
+  persist(all);
+  notifyChanged();
+  return all;
+}
+
+export function restoreReminder(reminder: Reminder): Reminder[] {
+  const all = loadReminders().filter((r) => r.id !== reminder.id);
+  const restored: Reminder = { ...reminder, updatedAt: new Date().toISOString() };
+  all.push(restored);
   persist(all);
   notifyChanged();
   return all;

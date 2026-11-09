@@ -15,7 +15,7 @@ vi.mock('../kv', () => ({
   isStorageNotConfigured: () => false,
   storageMissingResponse: vi.fn(),
 }));
-import { PUT } from '../../app/api/sync/route';
+import { GET, PUT } from '../../app/api/sync/route';
 
 const key = 'remember:sync:fixture';
 const CREATED = '2026-10-12T12:00:00.000Z';
@@ -45,6 +45,36 @@ describe('sync deletions', () => {
     const stored = state.records.get(key) as SyncRecord;
     expect(stored.reminders).toHaveLength(1);
     expect(stored.goals).toEqual([goal]);
+  });
+
+  it('does not return push subscription secrets to a sync client', async () => {
+    const res = await GET(new Request('https://remember.example/api/sync?id=fixture'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    const body = await res.json();
+    expect(body.subscriptions).toBeUndefined();
+    expect(body.reminders).toHaveLength(1);
+    expect(state.records.get(key)).toMatchObject({ subscriptions: [{ deviceId: 'phone' }] });
+  });
+
+  it('lets a later edit restore a reminder without resending its tombstone', async () => {
+    await upload({ deleted: { r: DELETED }, reminders: [] });
+    await upload({ reminders: [{ ...reminder, title: 'Call again', updatedAt: '2026-10-14T12:00:00.000Z' }] });
+    const stored = state.records.get(key) as SyncRecord;
+    expect(stored.reminders.map((item) => item.title)).toEqual(['Call again']);
+  });
+
+  it('ignores a malformed row instead of failing the upload', async () => {
+    const res = await upload({ reminders: [null, { ...reminder, title: 'Kept', updatedAt: '2026-10-14T12:00:00.000Z' }] });
+    expect(res.status).toBe(200);
+    const stored = state.records.get(key) as SyncRecord;
+    expect(stored.reminders.map((item) => item.title)).toEqual(['Kept']);
+  });
+
+  it('rejects an oversized sync upload', async () => {
+    const res = await upload({ reminders: [{ ...reminder, notes: 'x'.repeat(500_001) }] });
+    expect(res.status).toBe(413);
+    expect((state.records.get(key) as SyncRecord).reminders).toHaveLength(1);
   });
 
   it('does not let a deleted stale upload erase a newer stored edit', async () => {

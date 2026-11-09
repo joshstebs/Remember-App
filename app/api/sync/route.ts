@@ -2,6 +2,7 @@
 // Server merges per-reminder by updatedAt; deletions win via tombstones.
 
 import { sGet, sUpdate, sDel, syncKey, isStorageNotConfigured, storageMissingResponse, type SyncRecord } from '@/lib/kv';
+import { validRecordId } from '@/lib/ids';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,9 +11,13 @@ function emptyRecord(): SyncRecord {
 }
 
 const tsOf = (r: any): number => {
-  const t = new Date(r.updatedAt || r.createdAt).getTime();
+  const t = new Date(r?.updatedAt || r?.createdAt).getTime();
   return isNaN(t) ? 0 : t;
 };
+
+function usableItem(item: any): item is { id: string } {
+  return !!item && typeof item === 'object' && typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 128;
+}
 
 function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord {
   const out: SyncRecord = {
@@ -28,6 +33,7 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
   }
   const byId = new Map(out.reminders.map((r) => [r.id, r]));
   for (const r of incoming.reminders || []) {
+    if (!usableItem(r)) continue;
     const dts = out.deleted[r.id] || 0;
     if (dts >= tsOf(r)) {
       // Ignore a stale upload; the final tombstone pass checks the stored version.
@@ -48,6 +54,7 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
   }
   const gById = new Map(out.goals.map((g) => [g.id, g]));
   for (const g of incoming.goals || []) {
+    if (!usableItem(g)) continue;
     const dts = out.deletedGoals[g.id] || 0;
     if (dts >= tsOf(g)) {
       continue;
@@ -63,13 +70,17 @@ function merge(existing: SyncRecord, incoming: Partial<SyncRecord>): SyncRecord 
   return out;
 }
 
+const PRIVATE = { 'Cache-Control': 'no-store' };
+const MAX_SYNC_JSON = 500_000;
+
 export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get('id');
-  if (!id) return Response.json({ error: 'Missing id.' }, { status: 400 });
+  if (!validRecordId(id)) return Response.json({ error: 'Missing id.' }, { status: 400 });
   try {
     const rec = await sGet<SyncRecord>(syncKey(id));
-    if (!rec) return Response.json({ error: 'Not found.' }, { status: 404 });
-    return Response.json(rec);
+    if (!rec) return Response.json({ error: 'Not found.' }, { status: 404, headers: PRIVATE });
+    const { subscriptions: _subscriptions, ...rest } = rec;
+    return Response.json(rest, { headers: PRIVATE });
   } catch (e) {
     if (isStorageNotConfigured(e)) return storageMissingResponse();
     throw e;
@@ -84,8 +95,12 @@ export async function PUT(req: Request) {
     return Response.json({ error: 'Invalid request body.' }, { status: 400 });
   }
   const id = typeof body?.id === 'string' ? body.id.trim() : '';
-  if (!id) return Response.json({ error: 'Missing id.' }, { status: 400 });
+  if (!validRecordId(id)) return Response.json({ error: 'Missing id.' }, { status: 400 });
   if (!Array.isArray(body?.reminders)) return Response.json({ error: 'Missing reminders.' }, { status: 400 });
+  const rough = JSON.stringify(body.reminders).length + JSON.stringify(body.goals || []).length;
+  if (rough > MAX_SYNC_JSON || (Array.isArray(body.goals) && body.goals.length > 2000) || body.reminders.length > 2000) {
+    return Response.json({ error: 'Sync upload is too large.' }, { status: 413 });
+  }
   try {
     const key = syncKey(id);
     await sUpdate<SyncRecord>(key, (existing) => merge(existing || emptyRecord(), {
@@ -105,7 +120,7 @@ export async function PUT(req: Request) {
 
 export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get('id');
-  if (!id) return Response.json({ error: 'Missing id.' }, { status: 400 });
+  if (!validRecordId(id)) return Response.json({ error: 'Missing id.' }, { status: 400 });
   try {
     await sDel(syncKey(id));
     return Response.json({ ok: true });

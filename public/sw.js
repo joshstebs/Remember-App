@@ -1,5 +1,6 @@
-// Minimal service worker: cache the app shell so it opens fast and works offline-ish.
-const CACHE = 'remember-v1';
+// App shell cache. Documents are network-first so a deploy reaches installed
+// PWAs; hashed build assets can be reused from cache and fall back to the network.
+const CACHE = 'remember-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -13,10 +14,14 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
 
-// Web Push: show a notification when a push message arrives.
 self.addEventListener('push', (e) => {
   let data = {};
   try {
@@ -24,9 +29,12 @@ self.addEventListener('push', (e) => {
   } catch {
     data = { body: e.data ? e.data.text() : '' };
   }
+  const title = data.title || 'Remember';
+  const tag = data.tag || title;
   e.waitUntil(
-    self.registration.showNotification(data.title || 'Remember', {
+    self.registration.showNotification(title, {
       body: data.body || '',
+      tag,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       data: { url: data.url || '/' },
@@ -37,32 +45,53 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || '/';
+  const target = new URL(url, self.location.origin);
+  if (target.origin !== self.location.origin) return;
   e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const w of wins) {
-        if (w.url.includes(self.location.origin)) {
-          w.focus();
-          return;
-        }
+        if (!String(w.url || '').startsWith(self.location.origin)) continue;
+        w.postMessage({ type: 'remember-navigate', url: target.pathname + target.search });
+        if (typeof w.focus === 'function') await w.focus();
+        return;
       }
-      return self.clients.openWindow(url);
-    })
+      await self.clients.openWindow(target.href);
+    })()
   );
 });
 
+function sameOrigin(request) {
+  try {
+    return new URL(request.url).origin === self.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || !sameOrigin(e.request)) return;
   const url = new URL(e.request.url);
-  if (url.pathname.startsWith('/api/')) return; // never cache API calls
+  if (url.pathname.startsWith('/api/')) return;
+
+  const hashed = url.pathname.startsWith('/_next/static/');
   e.respondWith(
-    caches.match(e.request).then(
-      (hit) =>
-        hit ||
-        fetch(e.request).then((res) => {
+    (async () => {
+      if (hashed) {
+        const hit = await caches.match(e.request);
+        if (hit) return hit;
+      }
+      try {
+        const res = await fetch(e.request);
+        if (res && res.ok && res.type === 'basic') {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
-          return res;
-        })
-    )
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        }
+        return res;
+      } catch {
+        const hit = (await caches.match(e.request)) || (e.request.mode === 'navigate' ? await caches.match('/') : null);
+        return hit || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      }
+    })()
   );
 });
