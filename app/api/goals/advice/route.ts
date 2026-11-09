@@ -1,6 +1,7 @@
 // POST /api/goals/advice — generate practical strategies for a goal.
 // The API key stays server-side; the client caches the result per goal.
 import OpenAI from 'openai';
+import { aiErrorCode } from '@/lib/chatRequest';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,8 +64,9 @@ Respond ONLY with valid JSON: {"strategies": ["...", "..."]}`;
       : [];
     if (!strategies.length) return Response.json({ error: 'AI returned no strategies.' }, { status: 502 });
     return Response.json({ strategies, generatedAt: new Date().toISOString() });
-  } catch (e: any) {
-    const detail = (e && e.message) || 'AI request failed.';
-    return Response.json({ error: detail }, { status: 500 });
+  } catch (e: unknown) {
+    const code = aiErrorCode(e);
+    console.error('goal advice failed', code);
+    return Response.json({ error: code }, { status: 502 });
   }
 }

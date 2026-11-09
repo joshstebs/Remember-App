@@ -28,12 +28,17 @@ function saveShown(ids: string[]): void {
   }
 }
 
-async function showLocal(title: string): Promise<boolean> {
+async function showLocal(title: string, tag: string, url: string): Promise<boolean> {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     if (!('serviceWorker' in navigator)) return false;
     const reg = await navigator.serviceWorker.ready;
-    await reg.showNotification('Remember', { body: title });
+    await reg.showNotification('Remember', {
+      body: title,
+      tag,
+      icon: '/icons/icon-192.png',
+      data: { url },
+    });
     return true;
   } catch {
     return false;
@@ -57,13 +62,13 @@ async function runDueCheck(): Promise<void> {
       if (r.done || !r.dueAt || !(new Date(r.dueAt).getTime() <= now)) continue;
       if (r.recurrence) {
         // Recurring: notify once, then roll to the next occurrence.
-        if (!(await showLocal(r.title))) continue;
+        if (!(await showLocal(r.title, `reminder:${r.id}`, '/?tab=reminders'))) continue;
         updateReminder(r.id, { dueAt: rollForward(r.dueAt, r.recurrence, now) });
         continue;
       }
       const marker = `${r.id}:${r.dueAt}`;
       if (r.notified || shown.has(marker)) continue;
-      if (!(await showLocal(r.title))) continue;
+      if (!(await showLocal(r.title, `reminder:${r.id}:${r.dueAt}`, '/?tab=reminders'))) continue;
       markNotified(r.id);
       shown.add(marker);
       changed = true;
@@ -78,7 +83,7 @@ async function runDueCheck(): Promise<void> {
       if (g.archived || !g.nextCheckinAt || !(new Date(g.nextCheckinAt).getTime() <= now)) continue;
       const marker = `goal:${g.id}:${g.nextCheckinAt}`;
       if (gshown.has(marker)) continue;
-      if (!(await showLocal(`Goal check-in: ${g.title} — how's it going?`))) continue;
+      if (!(await showLocal(`Goal check-in: ${g.title} — how's it going?`, marker, '/?tab=goals'))) continue;
       advanceCheckin(g.id, new Date(now));
       gshown.add(marker);
       gchanged = true;

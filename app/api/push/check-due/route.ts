@@ -24,6 +24,7 @@ import {
 import { getWebPush } from '@/lib/webpush';
 import { rollForward } from '@/lib/recurrence';
 import { nextCheckinFrom, type GoalCadence } from '@/lib/goals';
+import { isSafePushEndpoint } from '@/lib/pushEndpoint';
 
 export const dynamic = 'force-dynamic';
 
@@ -121,6 +122,7 @@ export async function GET(req: Request) {
         const alive: typeof rec.subscriptions = [];
         let sent = 0;
         for (const s of rec.subscriptions) {
+          if (!isSafePushEndpoint(s.subscription?.endpoint)) continue;
           try {
             await wp.sendNotification(s.subscription as any, payload);
             alive.push(s);
@@ -179,6 +181,7 @@ export async function GET(req: Request) {
         const alive: typeof rec.subscriptions = [];
         let sent = 0;
         for (const s of rec.subscriptions) {
+          if (!isSafePushEndpoint(s.subscription?.endpoint)) continue;
           try {
             await wp.sendNotification(s.subscription as any, goalPayload);
             alive.push(s);

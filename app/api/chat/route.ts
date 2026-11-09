@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { TOOL_DEFS } from '@/lib/tools';
+import { aiErrorCode, resolveTimeZone, sanitizeChatMessages } from '@/lib/chatRequest';
 
 function systemPrompt(now: string, timeZone: string): string {
   return `You are Remember, Josh's personal AI secretary inside his Remember app. You are warm, a little playful, and efficient.
@@ -34,15 +35,21 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Invalid request body.' }, { status: 400 });
   }
 
-  const { messages, timeZone } = body || {};
-  const tz = typeof timeZone === 'string' && timeZone ? timeZone : 'America/Toronto';
-  const now = new Date().toLocaleString('en-US', { timeZone: tz, dateStyle: 'full', timeStyle: 'long' });
+  const cleaned = sanitizeChatMessages(body?.messages);
+  if (!cleaned.ok) return Response.json({ error: cleaned.error }, { status: 400 });
+  const tz = resolveTimeZone(body?.timeZone);
+  let now: string;
+  try {
+    now = new Date().toLocaleString('en-US', { timeZone: tz, dateStyle: 'full', timeStyle: 'long' });
+  } catch {
+    now = new Date().toISOString();
+  }
 
   try {
     const client = new OpenAI({ apiKey });
     const completion = await client.chat.completions.create({
       model: process.env.OPENAI_MODEL || 'gpt-5.6-luna',
-      messages: [{ role: 'system', content: systemPrompt(now, tz) }, ...(Array.isArray(messages) ? messages : [])],
+      messages: [{ role: 'system', content: systemPrompt(now, tz) }, ...cleaned.messages] as any,
       tools: TOOL_DEFS,
       tool_choice: 'auto',
       // gpt-5.6-luna rejects function tools on /v1/chat/completions unless reasoning is off
@@ -56,8 +63,9 @@ export async function POST(req: Request) {
         tool_calls: msg.tool_calls || [],
       },
     });
-  } catch (e: any) {
-    const detail = (e && e.message) || 'AI request failed.';
-    return Response.json({ error: detail }, { status: 500 });
+  } catch (e: unknown) {
+    const code = aiErrorCode(e);
+    console.error('chat completion failed', code);
+    return Response.json({ error: code }, { status: 502 });
   }
 }

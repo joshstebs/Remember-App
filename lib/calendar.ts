@@ -30,15 +30,16 @@ function icsEscape(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
 
-/** Download an .ics file for the reminder (works with Apple/Outlook calendars). */
-export function downloadIcs(r: Pick<Reminder, 'id' | 'title' | 'dueAt'>): void {
+/** Calendar body for a reminder. Ids and titles cannot break out of their lines. */
+export function buildIcs(r: Pick<Reminder, 'id' | 'title' | 'dueAt'>, now = new Date()): string {
+  const uid = (String(r.id).replace(/[^A-Za-z0-9-]/g, '').slice(0, 64) || 'reminder') + '@remember-app';
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Remember//AI Secretary//EN',
     'BEGIN:VEVENT',
-    `UID:${r.id}@remember-app`,
-    `DTSTAMP:${toCalStamp(new Date())}`,
+    `UID:${uid}`,
+    `DTSTAMP:${toCalStamp(now)}`,
   ];
   if (r.dueAt) {
     const start = new Date(r.dueAt);
@@ -48,7 +49,12 @@ export function downloadIcs(r: Pick<Reminder, 'id' | 'title' | 'dueAt'>): void {
     }
   }
   lines.push(`SUMMARY:${icsEscape(r.title)}`, 'END:VEVENT', 'END:VCALENDAR');
-  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+  return lines.join('\r\n');
+}
+
+/** Download an .ics file for the reminder (works with Apple/Outlook calendars). */
+export function downloadIcs(r: Pick<Reminder, 'id' | 'title' | 'dueAt'>): void {
+  const blob = new Blob([buildIcs(r)], { type: 'text/calendar' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

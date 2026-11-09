@@ -22,6 +22,7 @@ export default function PushBell() {
   const [busy, setBusy] = useState(false);
   const [devices, setDevices] = useState<PushDeviceInfo[] | null>(null);
   const [showDevices, setShowDevices] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -66,7 +67,7 @@ export default function PushBell() {
     setBusy(true);
     try {
       const ok = await sendTestPush(getSyncId(), getDeviceId());
-      if (!ok) alert('Test push failed — is the push server configured?');
+      setToast(ok ? 'Test notification sent.' : 'Test push failed. Check that push is configured on the server.');
     } finally {
       setBusy(false);
     }
@@ -103,19 +104,36 @@ export default function PushBell() {
     }
   }
 
-  if (state === 'hidden') return null;
+  const toastNode = toast ? (
+    <div className="push-toast" role="status">
+      <span>{toast}</span>
+      <button type="button" className="text-btn" onClick={() => setToast(null)}>
+        Dismiss
+      </button>
+    </div>
+  ) : null;
+
+  if (state === 'hidden') return toastNode;
   if (state === 'noconfig') {
     return (
-      <span className="push-bell" title="Push not configured — add VAPID keys (see README)">
-        🔕
-      </span>
+      <>
+        <span className="push-bell" title="Push not configured. Add VAPID keys (see README).">
+          <span aria-hidden>🔕</span>
+          <span className="sr-only">Push notifications are not configured</span>
+        </span>
+        {toastNode}
+      </>
     );
   }
   if (state === 'denied') {
     return (
-      <span className="push-bell" title="Notifications are blocked for this site — enable them in your browser settings">
-        🔕
-      </span>
+      <>
+        <span className="push-bell" title="Notifications are blocked for this site. Enable them in your browser settings.">
+          <span aria-hidden>🔕</span>
+          <span className="sr-only">Notifications are blocked</span>
+        </span>
+        {toastNode}
+      </>
     );
   }
   return (
@@ -130,12 +148,12 @@ export default function PushBell() {
         {state === 'on' ? '🔔' : '🔕'}
       </button>
       {state === 'on' && (
-        <button className="text-btn" onClick={test} disabled={busy}>
+        <button type="button" className="text-btn" onClick={test} disabled={busy}>
           Test
         </button>
       )}
       {state === 'on' && (
-        <button className="text-btn" onClick={toggleDevices} disabled={busy}>
+        <button type="button" className="text-btn" onClick={toggleDevices} disabled={busy} aria-expanded={showDevices}>
           Devices
         </button>
       )}
@@ -153,7 +171,7 @@ export default function PushBell() {
                   …{d.endpointTail}
                   {d.deviceId === getDeviceId() && <span className="this"> (this device)</span>}
                 </span>
-                <button className="device-remove" onClick={() => removeDevice(d)} disabled={busy}>
+                <button type="button" className="device-remove" onClick={() => removeDevice(d)} disabled={busy}>
                   Remove
                 </button>
               </div>
@@ -161,6 +179,7 @@ export default function PushBell() {
           )}
         </div>
       )}
+      {toastNode}
     </span>
   );
 }

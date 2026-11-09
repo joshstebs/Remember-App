@@ -11,8 +11,12 @@ import {
   logCheckin,
   deleteGoal,
   recordGoalDeletion,
+  forgetGoalDeletion,
+  restoreGoal,
 } from '@/lib/goals';
 import { pushSync } from '@/lib/sync';
+import { filterByText, formatGoalDate } from '@/lib/goalView';
+import { consumeStorageWriteError } from '@/lib/storageWrite';
 
 const ADVICE_KEY = 'remember.goal-advice.v1';
 
@@ -29,24 +33,8 @@ function saveAdvice(m: Record<string, { strategies: string[]; generatedAt: strin
   try {
     localStorage.setItem(ADVICE_KEY, JSON.stringify(m));
   } catch {
-    /* noop */
+    /* surfaced by the shared storage flag when goal writes fail; advice is optional */
   }
-}
-
-function fmtDate(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '—';
-  const now = new Date();
-  const sameDay = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-  const diffDays = Math.round((d.getTime() - now.getTime()) / 86400000);
-  const date = d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
-  if (sameDay(d, now)) return `Today`;
-  if (diffDays === 1) return `Tomorrow`;
-  if (diffDays < 0) return `${date} (overdue)`;
-  if (diffDays <= 7) return `${date} (in ${diffDays}d)`;
-  return date;
 }
 
 export default function Goals() {
@@ -57,18 +45,34 @@ export default function Goals() {
   const [cadence, setCadence] = useState<GoalCadence>('weekly');
   const [advice, setAdvice] = useState<Record<string, { strategies: string[]; generatedAt: string }>>({});
   const [adviceBusy, setAdviceBusy] = useState<string | null>(null);
-  const [adviceError, setAdviceError] = useState<string | null>(null);
+  const [adviceError, setAdviceError] = useState<{ id: string; message: string } | null>(null);
   const [noteFor, setNoteFor] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState('');
+  const [storageError, setStorageError] = useState('');
+  const [undo, setUndo] = useState<Goal | null>(null);
+  const [ready, setReady] = useState(false);
 
-  const refresh = () => setGoals(loadGoals());
+  const refresh = () => {
+    setGoals(loadGoals());
+    if (consumeStorageWriteError()) {
+      setStorageError("Couldn't save on this device. Free some space and try again.");
+    }
+  };
 
   useEffect(() => {
     refresh();
     setAdvice(loadAdvice());
+    setReady(true);
     const h = () => refresh();
     window.addEventListener('goals-changed', h);
     return () => window.removeEventListener('goals-changed', h);
   }, []);
+
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
 
   function create() {
     const t = title.trim();
@@ -98,9 +102,18 @@ export default function Goals() {
     void pushSync();
   }
 
-  function remove(id: string) {
-    deleteGoal(id);
-    recordGoalDeletion(id);
+  function remove(g: Goal) {
+    deleteGoal(g.id);
+    recordGoalDeletion(g.id);
+    setUndo(g);
+    void pushSync();
+  }
+
+  function undoDelete() {
+    if (!undo) return;
+    forgetGoalDeletion(undo.id);
+    restoreGoal(undo);
+    setUndo(null);
     void pushSync();
   }
 
@@ -122,151 +135,211 @@ export default function Goals() {
           },
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'AI request failed.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const code = data?.error;
+        throw new Error(
+          code === 'NO_API_KEY'
+            ? 'Add OPENAI_API_KEY on the server to get strategies.'
+            : code === 'AI_AUTH'
+              ? 'The AI key was rejected. Check the server configuration.'
+              : 'Could not get strategies. Try again in a moment.'
+        );
+      }
+      if (!Array.isArray(data.strategies) || data.strategies.length === 0) {
+        throw new Error('No strategies came back. Try again.');
+      }
       const next = { ...loadAdvice(), [g.id]: { strategies: data.strategies, generatedAt: data.generatedAt } };
       saveAdvice(next);
       setAdvice(next);
     } catch (e: any) {
-      setAdviceError(e?.message || 'Could not get strategies.');
+      setAdviceError({ id: g.id, message: e?.message || 'Could not get strategies.' });
     } finally {
       setAdviceBusy(null);
     }
   }
 
-  const active = goals.filter((g) => !g.archived);
-  const archived = goals.filter((g) => g.archived);
+  const matched = filterByText(goals, query);
+  const active = matched.filter((g) => !g.archived);
+  const archived = matched.filter((g) => g.archived);
+  const nothingHere = goals.length === 0;
+  const noMatches = !nothingHere && active.length === 0 && archived.length === 0;
 
   return (
     <div className="reminders">
-      <div className="rem-section">
-        <div className="rem-add">
-          <input
-            placeholder="New goal — e.g. Pay down my line of credit"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            aria-label="Goal title"
-          />
-          <input
-            placeholder="Why it matters / details (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            aria-label="Goal details"
-          />
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              aria-label="Target date (optional)"
-              style={{ flex: 1 }}
-            />
-            <select value={cadence} onChange={(e) => setCadence(e.target.value as GoalCadence)} aria-label="Check-in cadence">
-              {(Object.keys(CADENCE_LABEL) as GoalCadence[]).map((c) => (
-                <option key={c} value={c}>
-                  {CADENCE_LABEL[c]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button className="add-btn" onClick={create} disabled={!title.trim()}>
-            Add goal
-          </button>
+      <div className="goal-form">
+        <input
+          placeholder="New goal"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') create();
+          }}
+          aria-label="Goal title"
+          autoComplete="off"
+        />
+        <input
+          placeholder="Why it matters (optional)"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          aria-label="Goal details"
+        />
+        <div className="goal-row">
+          <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} aria-label="Target date" />
+          <select value={cadence} onChange={(e) => setCadence(e.target.value as GoalCadence)} aria-label="Check-in cadence">
+            {(Object.keys(CADENCE_LABEL) as GoalCadence[]).map((c) => (
+              <option key={c} value={c}>
+                {CADENCE_LABEL[c]}
+              </option>
+            ))}
+          </select>
         </div>
+        <button type="button" className="add-btn" onClick={create} disabled={!title.trim()}>
+          Add goal
+        </button>
       </div>
 
-      {active.length === 0 && archived.length === 0 && (
-        <div className="rem-empty">No goals yet. Add one above — you'll get a gentle check-in on the cadence you pick.</div>
+      <label className="search-field">
+        <span className="sr-only">Search goals</span>
+        <input
+          className="search-input"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search goals"
+          aria-label="Search goals"
+        />
+      </label>
+
+      {storageError && (
+        <div className="notice" role="alert">
+          <strong>Save failed.</strong>
+          <p>{storageError}</p>
+          <button type="button" className="text-btn" onClick={() => setStorageError('')}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {undo && (
+        <div className="undo" role="status">
+          <span>Deleted “{undo.title}”.</span>
+          <button type="button" className="text-btn" onClick={undoDelete}>
+            Undo
+          </button>
+        </div>
+      )}
+
+      {!ready && (
+        <div className="rem-empty" role="status">
+          <h2>Loading goals…</h2>
+        </div>
+      )}
+      {ready && nothingHere && (
+        <div className="rem-empty">
+          <h2>No goals yet</h2>
+          <p>Add one above. You’ll get a gentle check-in on the cadence you pick — weekly, every two weeks, or monthly.</p>
+        </div>
+      )}
+      {ready && noMatches && (
+        <div className="rem-empty">
+          <h2>Nothing matches</h2>
+          <p>Try a different word.</p>
+        </div>
       )}
 
       {active.length > 0 && (
-        <div className="rem-section">
-          <div className="rem-list">
-            {active.map((g) => (
-              <div key={g.id} className="rem-card">
-                <div className="rem-body">
-                  <div className="rem-title">{g.title}</div>
-                  {g.description && <div className="rem-notes">{g.description}</div>}
-                  <div className="rem-due">
-                    Next check-in: {fmtDate(g.nextCheckinAt)} · {CADENCE_LABEL[g.cadence]}
-                    {g.targetDate ? ` · Target: ${fmtDate(g.targetDate)}` : ''}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                    <input
-                      placeholder="Progress note (optional)"
-                      value={noteFor[g.id] || ''}
-                      onChange={(e) => setNoteFor((m) => ({ ...m, [g.id]: e.target.value }))}
-                      aria-label="Progress note"
-                      style={{ flex: 1 }}
-                    />
-                    <button className="add-btn" onClick={() => checkin(g.id)}>
-                      Log progress
-                    </button>
-                  </div>
-                  {g.checkins.length > 0 && (
-                    <div className="rem-notes" style={{ marginTop: 8 }}>
-                      {g.checkins.slice(-3).reverse().map((c, i) => (
-                        <div key={i}>
-                          ✓ {new Date(c.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                          {c.note ? ` — ${c.note}` : ''}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="rem-cal" style={{ marginTop: 8 }}>
-                    <button className="cal-btn" onClick={() => void getStrategies(g)} disabled={adviceBusy === g.id}>
-                      {adviceBusy === g.id ? 'Thinking…' : advice[g.id] ? 'Strategies ✓' : 'Get strategies'}
-                    </button>
-                    {advice[g.id] && (
-                      <button className="cal-btn" onClick={() => void getStrategies(g, true)} disabled={adviceBusy === g.id}>
-                        Refresh
-                      </button>
-                    )}
-                    <button className="cal-btn" onClick={() => archive(g.id, true)}>
-                      Archive
-                    </button>
-                    <button className="cal-btn danger" onClick={() => remove(g.id)}>
-                      Delete
-                    </button>
-                  </div>
-                  {adviceError && adviceBusy === null && <div className="notice">{adviceError}</div>}
-                  {advice[g.id] && (
-                    <div style={{ marginTop: 8 }}>
-                      {advice[g.id].strategies.map((s, i) => (
-                        <div key={i} className="rem-notes" style={{ marginBottom: 4 }}>
-                          <strong>{i + 1}.</strong> {s}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+        <ul className="rem-list">
+          {active.map((g) => (
+            <li key={g.id} className="rem-card">
+              <div className="rem-body">
+                <div className="rem-title">{g.title}</div>
+                {g.description && <div className="rem-notes">{g.description}</div>}
+                <div className="rem-due">
+                  Next check-in: {formatGoalDate(g.nextCheckinAt)} · {CADENCE_LABEL[g.cadence]}
+                  {g.targetDate ? ` · Target: ${formatGoalDate(g.targetDate)}` : ''}
                 </div>
+                <div className="checkin-row">
+                  <input
+                    placeholder="Progress note (optional)"
+                    value={noteFor[g.id] || ''}
+                    onChange={(e) => setNoteFor((m) => ({ ...m, [g.id]: e.target.value }))}
+                    aria-label={`Progress note for ${g.title}`}
+                  />
+                  <button type="button" className="add-btn" onClick={() => checkin(g.id)}>
+                    Log progress
+                  </button>
+                </div>
+                {g.checkins.length > 0 && (
+                  <div className="rem-notes checkin-log">
+                    {g.checkins.slice(-3).reverse().map((c, i) => (
+                      <div key={`${c.at}-${i}`}>
+                        {formatGoalDate(c.at)}
+                        {c.note ? ` — ${c.note}` : ''}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="rem-actions">
+                  <button type="button" className="cal-btn" onClick={() => void getStrategies(g)} disabled={adviceBusy === g.id}>
+                    {adviceBusy === g.id ? 'Thinking…' : advice[g.id] ? 'Strategies ready' : 'Get strategies'}
+                  </button>
+                  {advice[g.id] && (
+                    <button type="button" className="cal-btn" onClick={() => void getStrategies(g, true)} disabled={adviceBusy === g.id}>
+                      Refresh
+                    </button>
+                  )}
+                  <button type="button" className="cal-btn" onClick={() => archive(g.id, true)}>
+                    Archive
+                  </button>
+                  <button type="button" className="cal-btn danger" onClick={() => remove(g)}>
+                    Delete
+                  </button>
+                </div>
+                {adviceError?.id === g.id && (
+                  <div className="notice" role="alert">
+                    {adviceError.message}
+                  </div>
+                )}
+                {adviceBusy === g.id && (
+                  <p className="sync-msg" role="status">
+                    Writing a few practical next steps…
+                  </p>
+                )}
+                {advice[g.id] && (
+                  <ol className="strategies">
+                    {advice[g.id].strategies.map((s, i) => (
+                      <li key={i}>{s}</li>
+                    ))}
+                  </ol>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
+            </li>
+          ))}
+        </ul>
       )}
 
       {archived.length > 0 && (
-        <div className="rem-section">
-          <h3 className="devices-title">Archived</h3>
-          <div className="rem-list">
+        <>
+          <h3 className="section-label">Archived</h3>
+          <ul className="rem-list">
             {archived.map((g) => (
-              <div key={g.id} className="rem-card">
+              <li key={g.id} className="rem-card done">
                 <div className="rem-body">
                   <div className="rem-title">{g.title}</div>
-                  <div className="rem-cal" style={{ marginTop: 8 }}>
-                    <button className="cal-btn" onClick={() => archive(g.id, false)}>
+                  <div className="rem-actions">
+                    <button type="button" className="cal-btn" onClick={() => archive(g.id, false)}>
                       Restore
                     </button>
-                    <button className="cal-btn danger" onClick={() => remove(g.id)}>
+                    <button type="button" className="cal-btn danger" onClick={() => remove(g)}>
                       Delete
                     </button>
                   </div>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </>
       )}
     </div>
   );

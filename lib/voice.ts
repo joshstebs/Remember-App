@@ -13,6 +13,13 @@ export function voiceSupported(): boolean {
   return recognitionCtor() !== null;
 }
 
+/** Start at most one voice session. A second tap while the flag is set is ignored. */
+export function claimVoiceSession(flag: { current: boolean }): boolean {
+  if (flag.current) return false;
+  flag.current = true;
+  return true;
+}
+
 /** Listen once for a single utterance. Resolves with the transcript, or null if nothing heard. */
 export function createListener(opts?: { lang?: string; timeoutMs?: number }): Listener {
   const Ctor = recognitionCtor();
