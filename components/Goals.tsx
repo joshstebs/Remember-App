@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Goal,
   GoalCadence,
@@ -14,6 +14,7 @@ import {
   forgetGoalDeletion,
   restoreGoal,
 } from '@/lib/goals';
+import { postAi } from '@/lib/aiClient';
 import { pushSync } from '@/lib/sync';
 import { filterByText, formatGoalDate } from '@/lib/goalView';
 import { consumeStorageWriteError } from '@/lib/storageWrite';
@@ -51,6 +52,7 @@ export default function Goals() {
   const [storageError, setStorageError] = useState('');
   const [undo, setUndo] = useState<Goal | null>(null);
   const [ready, setReady] = useState(false);
+  const adviceLock = useRef<string | null>(null);
 
   const refresh = () => {
     setGoals(loadGoals());
@@ -118,14 +120,15 @@ export default function Goals() {
   }
 
   async function getStrategies(g: Goal, regen = false) {
+    if (adviceLock.current) return;
     if (!regen && advice[g.id]) return;
+    adviceLock.current = g.id;
     setAdviceBusy(g.id);
     setAdviceError(null);
     try {
-      const res = await fetch('/api/goals/advice', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await postAi(
+        '/api/goals/advice',
+        {
           goal: {
             title: g.title,
             description: g.description,
@@ -133,8 +136,9 @@ export default function Goals() {
             cadence: g.cadence,
             checkins: g.checkins,
           },
-        }),
-      });
+        },
+        { forceNew: regen }
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const code = data?.error;
@@ -143,7 +147,15 @@ export default function Goals() {
             ? 'Add OPENAI_API_KEY on the server to get strategies.'
             : code === 'AI_AUTH'
               ? 'The AI key was rejected. Check the server configuration.'
-              : 'Could not get strategies. Try again in a moment.'
+              : code === 'AI_SYNC_REQUIRED'
+                ? 'Enable cross-device sync, then add that sync ID to AI_ALLOWED_SYNC_IDS.'
+                : code === 'AI_NOT_ALLOWED'
+                  ? 'Add this sync ID to AI_ALLOWED_SYNC_IDS on the server, then redeploy.'
+                  : code === 'AI_DAILY_CAP'
+                    ? "Today's AI limit is used up. Your goals are still saved on this device."
+                    : code === 'AI_RATE_LIMITED' || code === 'AI_IN_PROGRESS'
+                      ? 'Wait a moment and try again. That will not start a second paid request.'
+                      : 'Could not get strategies. Try again in a moment.'
         );
       }
       if (!Array.isArray(data.strategies) || data.strategies.length === 0) {
@@ -155,6 +167,7 @@ export default function Goals() {
     } catch (e: any) {
       setAdviceError({ id: g.id, message: e?.message || 'Could not get strategies.' });
     } finally {
+      adviceLock.current = null;
       setAdviceBusy(null);
     }
   }

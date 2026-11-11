@@ -169,7 +169,10 @@ export async function pullSync(): Promise<boolean> {
   const id = getSyncId();
   if (!id) return false;
   try {
-    const res = await fetch(`/api/sync?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(15000) });
+    const res = await fetch('/api/sync', {
+      headers: { 'X-Remember-Sync-Id': id },
+      signal: AbortSignal.timeout(15000),
+    });
     if (res.status === 404) return true; // nothing stored yet
     if (!res.ok) return false;
     const remote = (await res.json()) as SyncPayload;

@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const syncId = url.searchParams.get('syncId');
+  const syncId = req.headers.get('x-remember-sync-id') || url.searchParams.get('syncId');
   const deviceId = url.searchParams.get('deviceId');
   if (syncId ? !validRecordId(syncId) : !validRecordId(deviceId)) {
     return Response.json({ error: 'Missing syncId or deviceId.' }, { status: 400 });

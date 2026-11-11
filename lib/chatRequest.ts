@@ -1,6 +1,5 @@
-// Bounds and cleanup for the AI secretary request. The chat endpoint is
-// public, so the browser history has to be trimmed and checked before it
-// is forwarded to the model provider.
+// Bounds and cleanup for the AI secretary request. Callers must already be
+// allowlisted; history is still trimmed and checked before it is forwarded.
 
 export const MAX_CHAT_MESSAGES = 48;
 export const MAX_MESSAGE_CHARS = 8_000;
@@ -60,8 +59,15 @@ export function sanitizeChatMessages(
       if (typeof id !== 'string' || !id || id.length > 200) return { ok: false, error: 'Invalid tool result.' };
       msg.tool_call_id = id;
     }
-    if (role === 'assistant' && Array.isArray((raw as { tool_calls?: unknown }).tool_calls)) {
-      const calls = ((raw as { tool_calls: unknown[] }).tool_calls || []).slice(0, 8);
+    if (role === 'assistant' && (raw as { tool_calls?: unknown }).tool_calls !== undefined) {
+      const incoming = (raw as { tool_calls?: unknown }).tool_calls;
+      if (!Array.isArray(incoming)) return { ok: false, error: 'Invalid tool call.' };
+      const calls = [];
+      for (const call of incoming.slice(0, 8)) {
+        const safe = sanitizeToolCall(call);
+        if (!safe) return { ok: false, error: 'Invalid tool call.' };
+        calls.push(safe);
+      }
       const encoded = JSON.stringify(calls);
       if (encoded.length > 20_000) return { ok: false, error: 'Tool call is too large.' };
       total += encoded.length;
@@ -70,7 +76,22 @@ export function sanitizeChatMessages(
     }
     messages.push(msg);
   }
+  if (!messages.some((message) => message.role === 'user' && message.content.trim())) {
+    return { ok: false, error: 'Missing messages.' };
+  }
   return { ok: true, messages };
+}
+
+function sanitizeToolCall(
+  raw: unknown
+): { id: string; type: 'function'; function: { name: string; arguments: string } } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const call = raw as { id?: unknown; function?: { name?: unknown; arguments?: unknown } };
+  const id = typeof call.id === 'string' ? call.id.slice(0, 80) : '';
+  const name = typeof call.function?.name === 'string' ? call.function.name : '';
+  const args = typeof call.function?.arguments === 'string' ? call.function.arguments.slice(0, 4_000) : '';
+  if (!id || !/^[a-z_]{1,64}$/.test(name)) return null;
+  return { id, type: 'function', function: { name, arguments: args } };
 }
 
 /** Stable client-facing code. Provider text can echo credentials, so it stays on the server. */

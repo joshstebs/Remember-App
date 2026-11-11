@@ -2,6 +2,7 @@
 // locally (reminders live in localStorage), and repeats until the
 // assistant gives a final text answer.
 
+import { postAi } from './aiClient';
 import { trimApiHistory } from './chatRequest';
 import { executeTool } from './tools';
 
@@ -25,11 +26,7 @@ export async function agentReply(history: ApiMsg[], userText: string): Promise<{
   for (let i = 0; i < MAX_TOOL_ROUNDS; i++) {
     const timeZone =
       typeof window !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'America/Toronto';
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: trimApiHistory(msgs), timeZone }),
-    });
+    const res = await postAi('/api/chat', { messages: trimApiHistory(msgs), timeZone });
     if (!res.ok) {
       let err: any = {};
       try {

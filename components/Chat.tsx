@@ -25,6 +25,7 @@ export default function Chat() {
   const voiceOnRef = useRef(false);
   const listenerRef = useRef<Listener | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const turnLock = useRef(false);
 
   useEffect(() => {
     const saved = loadChat();
@@ -55,11 +56,14 @@ export default function Chat() {
   }
 
   async function runTurn(text: string): Promise<string> {
-    pushDisplay('user', text);
+    const trimmed = text.trim();
+    if (!trimmed || turnLock.current) return '';
+    turnLock.current = true;
+    pushDisplay('user', trimmed);
     setBusy(true);
     setNotice(null);
     try {
-      const { reply, history } = await agentReply(apiHistory.current, text);
+      const { reply, history } = await agentReply(apiHistory.current, trimmed);
       apiHistory.current = history;
       const finalText = reply || "I'm here — what do you need?";
       pushDisplay('assistant', finalText);
@@ -71,13 +75,14 @@ export default function Chat() {
       pushDisplay('assistant', fallback);
       return fallback;
     } finally {
+      turnLock.current = false;
       setBusy(false);
     }
   }
 
   async function sendText() {
     const text = input.trim();
-    if (!text || busy || !hydrated) return;
+    if (!text || busy || turnLock.current || !hydrated) return;
     setInput('');
     await runTurn(text);
   }
@@ -198,6 +203,42 @@ export default function Chat() {
           <p>The AI service had a problem. Your reminders are still on this device. Try again in a moment.</p>
         </div>
       )}
+      {notice === 'AI_SYNC_REQUIRED' && (
+        <div className="notice" role="alert">
+          <strong>Turn on sync to use the secretary.</strong>
+          <p>
+            Open Reminders, enable cross-device sync, and add that full sync ID to <code>AI_ALLOWED_SYNC_IDS</code> on
+            the server. Reminders already on this device still work.
+          </p>
+        </div>
+      )}
+      {notice === 'AI_NOT_ALLOWED' && (
+        <div className="notice" role="alert">
+          <strong>This sync ID isn&apos;t allowed to use the AI.</strong>
+          <p>
+            Add the full sync ID from Reminders to <code>AI_ALLOWED_SYNC_IDS</code>, then redeploy. Your reminders are
+            unchanged.
+          </p>
+        </div>
+      )}
+      {notice === 'AI_RATE_LIMITED' && (
+        <div className="notice" role="alert">
+          <strong>Too many requests.</strong>
+          <p>Wait a minute, then try again. This pause keeps a retry from sending another paid request.</p>
+        </div>
+      )}
+      {notice === 'AI_DAILY_CAP' && (
+        <div className="notice" role="alert">
+          <strong>Today&apos;s AI limit is used up.</strong>
+          <p>Reminders and goals on this device still work. The secretary can answer again tomorrow.</p>
+        </div>
+      )}
+      {notice === 'AI_IN_PROGRESS' && (
+        <div className="notice" role="alert">
+          <strong>That request is still running.</strong>
+          <p>Wait a moment and try the same message again. Repeating it won&apos;t start a second paid call.</p>
+        </div>
+      )}
       {notice === 'VOICE_UNSUPPORTED' && (
         <div className="notice" role="alert">
           <strong>Voice needs Chrome.</strong>
@@ -207,7 +248,18 @@ export default function Chat() {
           </p>
         </div>
       )}
-      {notice && !['NO_API_KEY', 'AI_AUTH', 'AI_REQUEST_FAILED', 'VOICE_UNSUPPORTED'].includes(notice) && (
+      {notice &&
+        ![
+          'NO_API_KEY',
+          'AI_AUTH',
+          'AI_REQUEST_FAILED',
+          'VOICE_UNSUPPORTED',
+          'AI_SYNC_REQUIRED',
+          'AI_NOT_ALLOWED',
+          'AI_RATE_LIMITED',
+          'AI_DAILY_CAP',
+          'AI_IN_PROGRESS',
+        ].includes(notice) && (
         <div className="notice" role="alert">
           {notice}
         </div>
@@ -272,11 +324,15 @@ export default function Chat() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) sendText();
+            if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) sendText();
           }}
           placeholder={hydrated ? 'Type a message…' : 'Loading…'}
           aria-label="Type a message"
           disabled={!hydrated}
+          enterKeyHint="send"
+          autoComplete="off"
+          autoCapitalize="sentences"
+          inputMode="text"
         />
         <button type="button" className="send-btn" onClick={sendText} disabled={!hydrated || busy || !input.trim()} aria-label="Send">
           ↑

@@ -1,6 +1,20 @@
-import OpenAI from 'openai';
 import { TOOL_DEFS } from '@/lib/tools';
 import { aiErrorCode, resolveTimeZone, sanitizeChatMessages } from '@/lib/chatRequest';
+import {
+  AI_MAX_OUTPUT_TOKENS,
+  AI_TIMEOUT_MS,
+  aiJson,
+  claimAiCall,
+  clientIp,
+  createAiClient,
+  readIdempotencyKey,
+  readJsonBody,
+  requireAiUser,
+  type AiCall,
+} from '@/lib/aiGuard';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 function systemPrompt(now: string, timeZone: string): string {
   return `You are Remember, Josh's personal AI secretary inside his Remember app. You are warm, a little playful, and efficient.
@@ -23,20 +37,24 @@ Behavior:
 }
 
 export async function POST(req: Request) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return Response.json({ error: 'NO_API_KEY' }, { status: 503 });
-  }
+  const user = requireAiUser(req);
+  if (!user.ok) return user.response;
 
-  let body: any;
-  try {
-    body = await req.json();
-  } catch {
-    return Response.json({ error: 'Invalid request body.' }, { status: 400 });
-  }
+  const parsed = await readJsonBody(req);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.body as { messages?: unknown; timeZone?: unknown };
 
   const cleaned = sanitizeChatMessages(body?.messages);
-  if (!cleaned.ok) return Response.json({ error: cleaned.error }, { status: 400 });
+  if (!cleaned.ok) return aiJson({ error: cleaned.error }, 400);
+  const idempotencyKey = readIdempotencyKey(req);
+  if (idempotencyKey instanceof Response) return idempotencyKey;
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) return aiJson({ error: 'NO_API_KEY' }, 503);
+
+  const claim = await claimAiCall(user.syncId, idempotencyKey, clientIp(req), 'chat');
+  if (claim instanceof Response) return claim;
+
   const tz = resolveTimeZone(body?.timeZone);
   let now: string;
   try {
@@ -46,26 +64,48 @@ export async function POST(req: Request) {
   }
 
   try {
-    const client = new OpenAI({ apiKey });
-    const completion = await client.chat.completions.create({
-      model: process.env.OPENAI_MODEL || 'gpt-5.6-luna',
-      messages: [{ role: 'system', content: systemPrompt(now, tz) }, ...cleaned.messages] as any,
-      tools: TOOL_DEFS,
-      tool_choice: 'auto',
-      // gpt-5.6-luna rejects function tools on /v1/chat/completions unless reasoning is off
-      reasoning_effort: 'none',
-    });
-    const msg: any = completion.choices[0]?.message || {};
-    return Response.json({
-      message: {
-        role: 'assistant',
-        content: msg.content || '',
-        tool_calls: msg.tool_calls || [],
+    const client = createAiClient(apiKey);
+    const completion = await client.chat.completions.create(
+      {
+        model: process.env.OPENAI_MODEL || 'gpt-5.6-luna',
+        messages: [{ role: 'system', content: systemPrompt(now, tz) }, ...cleaned.messages] as never,
+        tools: TOOL_DEFS,
+        tool_choice: 'auto',
+        // gpt-5.6-luna rejects function tools on /v1/chat/completions unless reasoning is off
+        reasoning_effort: 'none',
+        max_completion_tokens: AI_MAX_OUTPUT_TOKENS,
       },
-    });
-  } catch (e: unknown) {
-    const code = aiErrorCode(e);
+      { timeout: AI_TIMEOUT_MS, maxRetries: 0 }
+    );
+    const msg = completion.choices[0]?.message;
+    const payload = {
+      message: {
+        role: 'assistant' as const,
+        content: msg?.content || '',
+        tool_calls: msg?.tool_calls || [],
+      },
+    };
+    try {
+      await claim.settle(200, payload);
+    } catch {
+      console.error('ai receipt failed');
+    }
+    return aiJson(payload);
+  } catch (error: unknown) {
+    const code = aiErrorCode(error);
     console.error('chat completion failed', code);
-    return Response.json({ error: code }, { status: 502 });
+    const payload = { error: code };
+    await settleFailure(claim, payload);
+    return aiJson(payload, 502);
+  } finally {
+    await claim.release();
+  }
+}
+
+async function settleFailure(claim: AiCall, payload: { error: string }): Promise<void> {
+  try {
+    await claim.settle(502, payload);
+  } catch {
+    console.error('ai receipt failed');
   }
 }

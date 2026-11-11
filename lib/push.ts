@@ -1,6 +1,9 @@
 // Client-side Web Push helpers.
 
+import { validRecordId } from './ids';
 import { getSyncId, enableSync, pushSync } from './sync';
+
+let ephemeralDeviceId: string | null = null;
 
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
@@ -27,13 +30,17 @@ export function vapidConfigured(): boolean {
 export function getDeviceId(): string {
   try {
     let id = localStorage.getItem('remember.device-id.v1');
-    if (!id) {
+    // The old fallback was a shared key, so devices that could not persist
+    // storage would register push under one record.
+    if (!id || id === 'unknown-device' || !validRecordId(id)) {
       id = crypto.randomUUID();
       localStorage.setItem('remember.device-id.v1', id);
     }
+    ephemeralDeviceId = null;
     return id;
   } catch {
-    return 'unknown-device';
+    if (!ephemeralDeviceId) ephemeralDeviceId = crypto.randomUUID();
+    return ephemeralDeviceId;
   }
 }
 
@@ -154,10 +161,11 @@ export interface PushDeviceInfo {
 /** List the devices registered for push (never exposes full endpoints). */
 export async function listPushDevices(syncId: string | null): Promise<PushDeviceInfo[]> {
   try {
+    const headers: Record<string, string> = {};
     const q = new URLSearchParams();
-    if (syncId) q.set('syncId', syncId);
+    if (syncId) headers['X-Remember-Sync-Id'] = syncId;
     else q.set('deviceId', getDeviceId());
-    const res = await fetch(`/api/push/devices?${q.toString()}`);
+    const res = await fetch(`/api/push/devices?${q.toString()}`, { headers });
     const data = await res.json();
     return data?.ok && Array.isArray(data.devices) ? data.devices : [];
   } catch {

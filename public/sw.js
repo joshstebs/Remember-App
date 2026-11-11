@@ -1,6 +1,6 @@
 // App shell cache. Documents are network-first so a deploy reaches installed
 // PWAs; hashed build assets can be reused from cache and fall back to the network.
-const CACHE = 'remember-v2';
+const CACHE = 'remember-v3';
 const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

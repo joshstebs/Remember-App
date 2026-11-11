@@ -14,7 +14,7 @@ Reminder app and AI secretary chatbox with two-way voice conversation, ChatGPT-v
 
 - Frontend: Next.js (App Router) + TypeScript, mobile-first dark UI.
 - Voice in/out: Web Speech API — free, no extra keys. (Chrome/Edge, including Chrome on Android, over HTTPS.)
-- Brain: OpenAI (`gpt-5.6-luna` by default, override with `OPENAI_MODEL`) with function calling. Reminder tools execute in the browser against localStorage. Turn on cross-device sync to keep a copy in your own KV store.
+- Brain: OpenAI (`gpt-5.6-luna` by default, override with `OPENAI_MODEL`) with function calling. The paid routes require your sync ID to be listed in `AI_ALLOWED_SYNC_IDS`. Reminder tools execute in the browser against localStorage. Turn on cross-device sync to keep a copy in your own KV store.
 - Reminders, goals, and chat history persist in the browser. Sync is optional.
 
 ## Run it locally
@@ -31,7 +31,7 @@ Open http://localhost:3000. Voice features need Chrome/Edge; mic over `localhost
 
 1. Get an OpenAI API key: https://platform.openai.com/api-keys
 2. Go to https://vercel.com → **Add New → Project** → import `joshstebs/Remember-App`.
-3. In Vercel: **Settings → Environment Variables** → add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`), then redeploy.
+3. In Vercel: **Settings → Environment Variables** → add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`). After you enable sync in the app, also add `AI_ALLOWED_SYNC_IDS` with that full sync ID, then redeploy.
 4. Open the deployed URL in Chrome on your phone → menu → **Add to Home Screen**.
 
 That's it — full voice conversation from your home screen.
@@ -39,6 +39,7 @@ That's it — full voice conversation from your home screen.
 ## Notes
 
 - The app needs `OPENAI_API_KEY` set on the server. Without it you'll see a setup notice in the chat.
+- Paid AI also needs `AI_ALLOWED_SYNC_IDS` (your sync ID from the Reminders tab). Until that is set, chat and goal strategies refuse the request and do not call the model. Reminders, goals, and sync keep working.
 - The AI model defaults to `gpt-5.6-luna` (cheap, supports tool calling); override with `OPENAI_MODEL`.
 - Voice recognition/synthesis is done by the browser (Web Speech API). Quality depends on the device; on Android Chrome it uses Google's voices.
 - Notifications for due reminders fire while the app/tab is open. For true background push, set up Web Push + the cron job below.
@@ -68,14 +69,30 @@ Privacy note: synced reminders are stored as-is in your own KV store so the serv
 
 Changes from the Sept 2026 audit (Atlas recommendations), kept as a personal utility:
 
-- **Production storage is required.** Sync and push APIs no longer silently fall back to in-memory storage in production — they throw `StorageNotConfiguredError` and return `503 { error: 'SYNC_STORAGE_MISSING', detail }` naming the env vars to set (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`). The in-memory fallback is dev-only. After deploying, hit `/api/health` to confirm: it reports `{ storage: 'kv'|'memory'|'missing', push: 'configured'|'missing', cronSecret: boolean, env }` without leaking secret values.
+- **Production storage is required.** Sync and push APIs no longer silently fall back to in-memory storage in production — they throw `StorageNotConfiguredError` and return `503 { error: 'SYNC_STORAGE_MISSING', detail }` naming the env vars to set (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`). The in-memory fallback is dev-only. After deploying, hit `/api/health` to confirm: it reports `{ storage: 'kv'|'memory'|'missing', push: 'configured'|'missing', cronSecret: boolean, aiAllowlist: boolean, env }` without leaking secret values.
 - **Cron endpoint: secret + degraded mode.** When `CRON_SECRET` is set, `/api/push/check-due` requires the bearer token (401 otherwise). When it's unset in production, the endpoint runs in degraded mode so the daily Vercel Cron still works: the scan is allowed through but throttled to one run per 15 minutes (last-run timestamp in durable KV storage), preventing push spam from stray hits. `/api/health` reports `cronMode: 'secret'|'degraded'` alongside `cronSecret`.
 - **Recurring reminders.** `create_reminder` accepts `recurrence: 'daily'|'weekly'` ("remind me every morning"), and there's a new `update_reminder` tool for editing title/due date/notes/recurrence by id or unambiguous title. After a push fires for a recurring reminder, the cron rolls its due date forward so the next occurrence fires; the foreground checker does the same.
 - **Voice state machine + tests.** Voice UI state is a pure reducer (`lib/voiceMachine.ts`: idle → listening → thinking → speaking) with screen-reader announcements ("Listening…", "Thinking…", "Speaking — tap to stop"). Orb colors: blue pulse = listening, amber spin = thinking, green pulse = speaking. Run `npm test` (vitest) — covers every voice transition plus `rollForward` for recurrence. Note: the orb **stops** the voice session; there is no true barge-in.
 - **Client-side due-check.** `lib/dueCheck.ts` fires due reminders via the service worker while the app is open (mount, tab-visible, every 60s) — covers the gap left by the daily Hobby cron.
 - **Device management.** The 🔔 bell has a **Devices** list showing registered push devices (endpoint tail only, never full endpoints) with a Remove button per device (`GET /api/push/devices`, `POST /api/push/unsubscribe` with `targetDeviceId`).
 
-Deliberately deferred (future work): Google OAuth calendar integration, encrypted cloud backup, AI provider/model picker, full accounts.
+### Paid AI access
+
+`/api/chat` and `/api/goals/advice` are the only routes that call OpenAI. They accept the sync ID you already use for cross-device sync (`X-Remember-Sync-Id`) and allow the call only when that ID is listed in `AI_ALLOWED_SYNC_IDS`. There is no separate login. An ID that is not on the list, including one a stranger just made up, is rejected before the model is called.
+
+The same KV store used for sync keeps the cost guards:
+
+- 200 model calls per sync ID per UTC day (`AI_DAILY_CALL_CAP`)
+- 40 calls per sync ID per 10 minutes (`AI_WINDOW_LIMIT`)
+- 60 calls per IP per 10 minutes (`AI_IP_WINDOW_LIMIT`)
+- output capped at 1024 tokens, provider timeout 20 seconds, and the OpenAI client does not retry
+- each browser attempt sends an `Idempotency-Key`; a retry of that attempt returns the stored result instead of calling the model again
+
+In production these counters require the KV store. If it is missing, the AI routes return `503` and do not call the model. `/api/health` reports `aiAllowlist: true|false` and never includes the sync ID or any secret.
+
+Set `AI_ALLOWED_SYNC_IDS` in the host's environment. Do not prefix it with `NEXT_PUBLIC_` or `VITE_`. Copy the full sync ID (Reminders → copy), not the shortened label.
+
+Deliberately deferred (future work): Google OAuth calendar integration, encrypted cloud backup, AI provider/model picker, full accounts. The sync ID remains the capability for reminders. Anyone who has that ID can still read and write that dataset.
 
 ## Roadmap ideas
 
@@ -89,7 +106,7 @@ app/
   page.tsx            Tab shell (Chat / Reminders) + due-reminder checker
   layout.tsx          Metadata, PWA manifest, service worker registration
   globals.css         All styles (dark, mobile-first)
-  api/chat/route.ts   OpenAI proxy with function calling (gpt-5.6-luna default)
+  api/chat/route.ts   OpenAI proxy; allowlisted sync ID, limits, idempotency
   api/sync/route.ts   Cross-device sync storage (merge by updatedAt)
   api/health/route.ts Deployment health check (storage/push/cron status, no secrets)
   api/push/subscribe|unsubscribe|test|check-due|devices   Web Push endpoints + device list

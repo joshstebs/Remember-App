@@ -77,6 +77,7 @@ function getRawClient(): KvClient | null {
 
 const mem = new Map<string, unknown>();
 const memoryLeases = new Map<string, { token: string; expiresAt: number }>();
+const expiring = new Map<string, { value: unknown; expiresAt: number }>();
 
 function requireStorage(): void {
   if (!getClient() && process.env.NODE_ENV === 'production') {
@@ -175,6 +176,47 @@ export async function sReleaseLease(key: string, token: string): Promise<void> {
     return;
   }
   if (memoryLeases.get(key)?.token === token) memoryLeases.delete(key);
+}
+
+/** Read a value written with sSetEx. Redis expiry is enforced by the store. */
+export async function sGetEx<T>(key: string): Promise<T | null> {
+  requireStorage();
+  const kv = getClient();
+  if (kv) return (await kv.get<T>(key)) ?? null;
+  const hit = expiring.get(key);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    expiring.delete(key);
+    return null;
+  }
+  return structuredClone(hit.value) as T;
+}
+
+/** Write a value that should disappear after ttlSeconds. */
+export async function sSetEx(key: string, value: unknown, ttlSeconds: number): Promise<void> {
+  requireStorage();
+  const kv = getClient();
+  if (kv) {
+    await kv.set(key, value, { ex: ttlSeconds });
+    return;
+  }
+  expiring.set(key, { value: structuredClone(value), expiresAt: Date.now() + ttlSeconds * 1000 });
+}
+
+/** Best-effort TTL for keys maintained with sUpdate. Memory buckets expire via their own timestamps. */
+export async function sExpire(key: string, ttlSeconds: number): Promise<void> {
+  const kv = getClient();
+  if (!kv) return;
+  await kv.expire(key, ttlSeconds);
+}
+
+/** Drop dev-only memory so tests do not share rate-limit or sync fixtures. */
+export function clearServerMemoryForTests(): void {
+  mem.clear();
+  memoryLeases.clear();
+  expiring.clear();
+  client = undefined;
+  rawClient = undefined;
 }
 
 export async function sDel(key: string): Promise<void> {
