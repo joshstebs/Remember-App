@@ -36,7 +36,7 @@ export async function agentReply(history: ApiMsg[], userText: string): Promise<{
       }
       throw new Error(err.error || `Request failed (${res.status})`);
     }
-    const data = await res.json();
+    const data: any = await res.json();
     const m = data.message || {};
     const assistantMsg: ApiMsg = {
       role: 'assistant',

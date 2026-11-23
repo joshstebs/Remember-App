@@ -29,8 +29,8 @@ describe('sync and push isolation', () => {
     expect((await upload(A, 'Call A')).status).toBe(200);
     expect((await upload(B, 'Call B')).status).toBe(200);
 
-    const fromHeader = await (await syncGet(new Request('https://remember.example/api/sync', { headers: { 'x-remember-sync-id': A } }))).json();
-    const fromQuery = await (await syncGet(new Request(`https://remember.example/api/sync?id=${B}`))).json();
+    const fromHeader: any = await (await syncGet(new Request('https://remember.example/api/sync', { headers: { 'x-remember-sync-id': A } }))).json();
+    const fromQuery: any = await (await syncGet(new Request(`https://remember.example/api/sync?id=${B}`))).json();
     expect(fromHeader.reminders.map((item: { title: string }) => item.title)).toEqual(['Call A']);
     expect(fromQuery.reminders.map((item: { title: string }) => item.title)).toEqual(['Call B']);
     expect(JSON.stringify(fromHeader)).not.toContain('Call B');
@@ -52,8 +52,8 @@ describe('sync and push isolation', () => {
 
     const own = await devices(new Request('https://remember.example/api/push/devices', { headers: { 'x-remember-sync-id': A } }));
     const other = await devices(new Request(`https://remember.example/api/push/devices?syncId=${B}`));
-    const ownBody = await own.json();
-    const otherBody = await other.json();
+    const ownBody: any = await own.json();
+    const otherBody: any = await other.json();
     expect(ownBody.devices).toEqual([{ deviceId: 'phone-a-0001', endpointTail: 'endpoint' }]);
     expect(otherBody.devices).toEqual([]);
     expect(JSON.stringify(ownBody)).not.toContain('push-secret-a');

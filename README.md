@@ -1,77 +1,4 @@
-# Remember â€” AI Secretary
-
-Reminder app and AI secretary chatbox with two-way voice conversation, ChatGPT-voice-mode style.
-
-## What it does
-
-- **Voice chat**: tap the orb and just talk. It listens, thinks, and talks back out loud. Tap the orb or "End voice chat" anytime to stop. Hands-free loop keeps the conversation going.
-- **Text chat**: works like a normal chatbox too.
-- **Reminders**: say "remind me to call Mom tomorrow at 6pm" and it's saved â€” with due-date notifications. Also add them manually in the Reminders tab.
-- **AI secretary**: answers questions, keeps track of things you tell it to remember, lists what's on today.
-- **Installable**: it's a PWA â€” "Add to Home Screen" on Android/iOS and it behaves like a native app.
-
-## How it works
-
-- Frontend: Next.js (App Router) + TypeScript, mobile-first dark UI.
-- Voice in/out: Web Speech API â€” free, no extra keys. (Chrome/Edge, including Chrome on Android, over HTTPS.)
-- Brain: OpenAI (`gpt-5.6-luna` by default, override with `OPENAI_MODEL`) with function calling. The paid routes require your sync ID to be listed in `AI_ALLOWED_SYNC_IDS`. Reminder tools execute in the browser against localStorage. Turn on cross-device sync to keep a copy in your own KV store.
-- Reminders, goals, and chat history persist in the browser. Sync is optional.
-
-## Run it locally
-
-```bash
-npm install
-cp .env.example .env.local   # then put your key in .env.local
-npm run dev
-```
-
-Open http://localhost:3000. Voice features need Chrome/Edge; mic over `localhost` counts as secure, so it works locally.
-
-## Put it on your phone (recommended)
-
-1. Get an OpenAI API key: https://platform.openai.com/api-keys
-2. Go to https://vercel.com â†’ **Add New â†’ Project** â†’ import `joshstebs/Remember-App`.
-3. In Vercel: **Settings â†’ Environment Variables** â†’ add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`). After you enable sync in the app, also add `AI_ALLOWED_SYNC_IDS` with that full sync ID, then redeploy.
-4. Open the deployed URL in Chrome on your phone â†’ menu â†’ **Add to Home Screen**.
-
-That's it â€” full voice conversation from your home screen.
-
-## Notes
-
-- The app needs `OPENAI_API_KEY` set on the server. Without it you'll see a setup notice in the chat.
-- Paid AI also needs `AI_ALLOWED_SYNC_IDS` (your sync ID from the Reminders tab). Until that is set, chat and goal strategies refuse the request and do not call the model. Reminders, goals, and sync keep working.
-- The AI model defaults to `gpt-5.6-luna` (cheap, supports tool calling); override with `OPENAI_MODEL`.
-- Voice recognition/synthesis is done by the browser (Web Speech API). Quality depends on the device; on Android Chrome it uses Google's voices.
-- Notifications for due reminders fire while the app/tab is open. For true background push, set up Web Push + the cron job below.
-
-## Integrations
-
-### Google Calendar
-Every reminder has a **ğŸ—“ï¸ Google Calendar** button (opens a pre-filled "add event" link, no sign-in needed by the app) and an **â¬‡ï¸ .ics** download for Apple/Outlook calendars. In chat, ask the secretary to add something with a date and it will offer the calendar link.
-
-### Push notifications (Web Push)
-1. Generate VAPID keys: `node scripts/gen-vapid.mjs`
-2. Add to env: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (public), `VAPID_PRIVATE_KEY` (private), `VAPID_SUBJECT=mailto:you@example.com`.
-3. Tap the ğŸ”” bell in the app header to subscribe, then **Test** to verify.
-4. For background delivery when the app is closed: connect Vercel KV (see below) and keep the `vercel.json` cron â€” once daily at 9am EDT on the Hobby plan, `/api/push/check-due` pushes due reminders to subscribed devices. While the app is open, a client-side checker also fires due reminders (on load, when the tab becomes visible, and every 60s). Set `CRON_SECRET` in env (Vercel auto-provides it for cron jobs) to harden the endpoint. If `CRON_SECRET` is unset in production, the endpoint runs in degraded mode: the scheduled cron is allowed through, throttled to one due-scan per 15 minutes (tracked in your KV store) so stray hits can't spam pushes.
-
-### Cross-device sync
-1. Create the store: Vercel dashboard â†’ your team â†’ **Storage** â†’ scroll to **Marketplace Database Providers** â†’ **Upstash** â†’ create a Redis database (any name, pick a region near you). If you see a native **KV** card instead, that works too.
-2. When prompted, **connect it to the `remember-app` project** â€” this adds the env vars automatically (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` / `KV_REST_API_TOKEN`).
-3. Redeploy the project so the new env vars take effect.
-4. In the Reminders tab tap **ğŸ”„ Enable cross-device sync** â€” you'll get a sync ID.
-5. On the other device, paste that ID into **Link** and the lists merge (per-reminder newest-wins; deletions are preserved).
-6. Without a store configured, sync/push APIs use in-memory storage **in local dev only**. In production they return `503 SYNC_STORAGE_MISSING` with instructions â€” see "Audit follow-ups" below.
-
-Privacy note: synced reminders are stored as-is in your own KV store so the server can check due dates for push. If you'd rather keep everything on-device, just don't enable sync.
-
-## Audit follow-ups
-
-Changes from the Sept 2026 audit (Atlas recommendations), kept as a personal utility:
-
-- **Production storage is required.** Sync and push APIs no longer silently fall back to in-memory storage in production â€” they throw `StorageNotConfiguredError` and return `503 { error: 'SYNC_STORAGE_MISSING', detail }` naming the env vars to set (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`). The in-memory fallback is dev-only. After deploying, hit `/api/health` to confirm: it reports `{ storage: 'kv'|'memory'|'missing', push: 'configured'|'missing', cronSecret: boolean, aiAllowlist: boolean, env }` without leaking secret values.
-- **Cron endpoint: secret + degraded mode.** When `CRON_SECRET` is set, `/api/push/check-due` requires the bearer token (401 otherwise). When it's unset in production, the endpoint runs in degraded mode so the daily Vercel Cron still works: the scan is allowed through but throttled to one run per 15 minutes (last-run timestamp in durable KV storage), preventing push spam from stray hits. `/api/health` reports `cronMode: 'secret'|'degraded'` alongside `cronSecret`.
-- **Recurring reminders.** `create_reminder` accepts `recurrence: 'daily'|'weekly'` ("remind me every morning"), and there's a new `update_reminder` tool for editing title/due date/notes/recurrence by id or unambiguous title. After a push fires for a recurring reminder, the cron rolls its due date forward so the next occurrence fires; the foreground checker does the same.
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíãm7N‹Z–‹­¦ëeŠw¬ÔŒI•µ•µ‰•ÈƒŠP$M•É•Ñ…Éä()I•µ¥¹‘•È…ÁÀ…¹$Í•É•Ñ…Éä¡…Ñ‰½àİ¥Ñ Ñİ¼µİ…äÙ½¥”½¹Ù•ÉÍ…Ñ¥½¸°¡…ÑAPµÙ½¥”µµ½‘”ÍÑå±”¸((ŒŒ]¡…Ğ¥Ğ‘½•Ì((´€¨©Y½¥”¡…Ğ¨¨èÑ…ÀÑ¡”½Éˆ…¹©ÕÍĞÑ…±¬¸%Ğ±¥ÍÑ•¹Ì°Ñ¡¥¹­Ì°…¹Ñ…±­Ì‰…¬½ÕĞ±½Õ¸Q…ÀÑ¡”½Éˆ½È€‰¹Ù½¥”¡…Ğˆ…¹åÑ¥µ”Ñ¼ÍÑ½À¸!…¹‘Ìµ™É•”±½½À­••ÁÌÑ¡”½¹Ù•ÉÍ…Ñ¥½¸½¥¹œ¸(´€¨©Q•áĞ¡…Ğ¨¨èİ½É­Ì±¥­”„¹½Éµ…°¡…Ñ‰½àÑ½¼¸(´€¨©I•µ¥¹‘•ÉÌ¨¨èÍ…ä€‰É•µ¥¹µ”Ñ¼…±°5½´Ñ½µ½ÉÉ½Ü…Ğ€ÙÁ´ˆ…¹¥ĞÌÍ…Ù•ƒŠPİ¥Ñ ‘Õ”µ‘…Ñ”¹½Ñ¥™¥…Ñ¥½¹Ì¸±Í¼…‘Ñ¡•´µ…¹Õ…±±ä¥¸Ñ¡”I•µ¥¹‘•ÉÌÑ…ˆ¸(´€¨©$Í•É•Ñ…Éä¨¨è…¹Íİ•ÉÌÅÕ•ÍÑ¥½¹Ì°­••ÁÌÑÉ…¬½˜Ñ¡¥¹Ìå½ÔÑ•±°¥ĞÑ¼É•µ•µ‰•È°±¥ÍÑÌİ¡…ĞÌ½¸Ñ½‘…ä¸(´€¨©%¹ÍÑ…±±…‰±”¨¨è¥ĞÌ„A]ƒŠP€‰‘Ñ¼!½µ”MÉ••¸ˆ½¸¹‘É½¥½¥=L…¹¥Ğ‰•¡…Ù•Ì±¥­”„¹…Ñ¥Ù”…ÁÀ¸((ŒŒ!½Ü¥Ğİ½É­Ì((´É½¹Ñ•¹è9•áĞ¹©ÌÁÀI½ÕÑ•È€¬QåÁ•MÉ¥ÁĞ°‰Õ¥±Ğ™½È±½Õ‘™±…É”]½É­•ÉÌİ¥Ñ Ù¥¹•áĞ°µ½‰¥±”µ™¥ÉÍĞ‘…É¬U$¸(´Y½¥”¥¸½½ÕĞè]•ˆMÁ•• A$ƒŠP™É•”°¹¼•áÑÉ„­•åÌ¸€¡¡É½µ”½‘”°¥¹±Õ‘¥¹œ¡É½µ”½¸¹‘É½¥°½Ù•È!QQAL¸¤(´	É…¥¸è=Á•¹$€¡ÁĞ´Ô¸Øµ±Õ¹…€‰ä‘•™…Õ±Ğ°½Ù•ÉÉ¥‘”İ¥Ñ =A9%}5=1€¤İ¥Ñ ™Õ¹Ñ¥½¸…±±¥¹œ¸Q¡”Á…¥É½ÕÑ•ÌÉ•ÅÕ¥É”å½ÕÈÍå¹Œ%Ñ¼‰”±¥ÍÑ•¥¸%}11=]}Me9}%M€¸I•µ¥¹‘•ÈÑ½½±Ì•á•ÕÑ”¥¸Ñ¡”‰É½İÍ•È……¥¹ÍĞ±½…±MÑ½É…”¸QÕÉ¸½¸É½ÍÌµ‘•Ù¥”Íå¹ŒÑ¼­••À„½Áä¥¸å½ÕÈ½İ¸-XÍÑ½É”¸(´I•µ¥¹‘•ÉÌ°½…±Ì°…¹¡…Ğ¡¥ÍÑ½ÉäÁ•ÉÍ¥ÍĞ¥¸Ñ¡”‰É½İÍ•È¸Må¹Œ¥Ì½ÁÑ¥½¹…°¸((ŒŒIÕ¸¥Ğ±½…±±ä()‰…Í )¹Á´¥¹ÍÑ…±°)À€¹•¹Ø¹•á…µÁ±”€¹•¹Ø¹±½…°€€€ŒÑ¡•¸ÁÕĞå½ÕÈ­•ä¥¸€¹•¹Ø¹±½…°)¹Á´ÉÕ¸‘•Ø)€()=Á•¸¡ÑÑÀè¼½±½…±¡½ÍĞèÌÀÀÀ¸Y½¥”™•…ÑÕÉ•Ì¹••¡É½µ”½‘”ìµ¥Œ½Ù•È±½…±¡½ÍÑ€½Õ¹ÑÌ…ÌÍ•ÕÉ”°Í¼¥Ğİ½É­Ì±½…±±ä¸((ŒŒ•Á±½äÑ¼±½Õ‘™±…É”]½É­•ÉÌ()Q¡”±½Õ‘™±…É”]½É­•ÈÍ•ÉÙ•ÌÑ¡”…ÁÀ…¹A$É½ÕÑ•Ì¸%ÑÌ‘…¥±äÍ¡•‘Õ±•ÑÉ¥•È…±±Ì€½…Á¤½ÁÕÍ ½¡•¬µ‘Õ•€…Ğ€ÄÌèÀÀUQ°µ…Ñ¡¥¹œÑ¡”•á¥ÍÑ¥¹œY•É•°Í¡•‘Õ±”¸Q¡”±½Õ‘™±…É”Í•ÑÕÀ­••ÁÌÑ¡”ÕÉÉ•¹ĞUÁÍÑ…Í ½Y•É•°-X½µÁ…Ñ¥‰±”I•‘¥ÌÍÑ½É”°Í¼•á¥ÍÑ¥¹œÍå¹•É•µ¥¹‘•ÉÌ…¹ÁÕÍ É•¥ÍÑÉ…Ñ¥½¹ÌÍÑ…ä¥¸Ñ¡”Í…µ”‘…Ñ…‰…Í”¸((Ä¸M•ĞÑ¡”]½É­•ÈÙ…É¥…‰±•Ì…¹Í•É•ÑÌ±¥ÍÑ•‰•±½Ü¥¸±½Õ‘™±…É”‰•™½É”É½ÕÑ¥¹œÁÉ½‘ÕÑ¥½¸ÑÉ…™™¥Œ¸(È¸IÕ¸¹Á´ÉÕ¸‰Õ¥±éÙ¥¹•áÑ€Ñ¼‰Õ¥±±½…±±ä°½È½¹¹•ĞÑ¡”É•Á½Í¥Ñ½ÉäÑ¼±½Õ‘™±…É”]½É­•ÉÌ	Õ¥±‘Ì¸(Ì¸IÕ¸¹Á´ÉÕ¸‘•Á±½äéÙ¥¹•áÑ€™É½´…¸…ÕÑ¡•¹Ñ¥…Ñ•±½Õ‘™±…É”1$Í•ÍÍ¥½¸¸(Ğ¸¡•¬€½…Á¤½¡•…±Ñ¡€…¹Ñ•ÍĞÍå¹Œ°$°…¹ÁÕÍ ½¸Ñ¡”]½É­•ÈÁÉ•Ù¥•ÜUI0‰•™½É”…‘‘¥¹œÉ•µ•µ‰•È¹¡…É‰½ÕÉ…¹‘µ…¥¸¹½µ€…Ì„ÕÍÑ½´‘½µ…¥¸¸()±½Õ‘™±…É”]½É­•ÈÙ…É¥…‰±•Ì½Í•É•ÑÌè=A9%}A%}-e€°%}11=]}Me9}%M€°=A9%}5=1€€¡½ÁÑ¥½¹…°¤°9aQ}AU	1%}YA%}AU	1%}-e€°YA%}AI%YQ}-e€°YA%}MU	)Q€°I=9}MIQ€°…¹½¹”ÍÑ½É…”É•‘•¹Ñ¥…°Á…¥È€¡-Y}IMQ}A%}UI1€€¬-Y}IMQ}A%}Q=-9€½ÈUAMQM!}I%M}IMQ}UI1€€¬UAMQM!}I%M}IMQ}Q=-9€¤¸Q¡”ÁÕ‰±¥ŒYA%­•ä¥ÌÉ•ÑÕÉ¹•‰ä€½…Á¤½ÁÕÍ ½½¹™¥€ì¥Ğ¥Ì¹½Ğ•µ‰•‘‘•¥¸Ñ¡”‰Õ¥±¸Q¡”™Õ±°$…±±½İ±¥ÍĞÍå¹Œ%¥ÌÉ•ÅÕ¥É•‰•™½É”Á…¥$É½ÕÑ•Ìİ½É¬¸()Q¡”•á¥ÍÑ¥¹œY•É•°Í•ÑÕÀÉ•µ…¥¹Ì…Ù…¥±…‰±”…Ì„™…±±‰…¬Õ¹Ñ¥°Ñ¡”±½Õ‘™±…É”]½É­•È…¹ÕÍÑ½´‘½µ…¥¸…É”Ù•É¥™¥•¸((ŒŒ1•…äY•É•°‘•Á±½åµ•¹Ğ((Ä¸•Ğ…¸=Á•¹$A$­•äè¡ÑÑÁÌè¼½Á±…Ñ™½É´¹½Á•¹…¤¹½´½…Á¤µ­•åÌ(È¸¼Ñ¼¡ÑÑÁÌè¼½Ù•É•°¹½´ƒŠH€¨©‘9•ÜƒŠHAÉ½©•Ğ¨¨ƒŠH¥µÁ½ÉĞ©½Í¡ÍÑ•‰Ì½I•µ•µ‰•ÈµÁÁ€¸(Ì¸%¸Y•É•°è€¨©M•ÑÑ¥¹ÌƒŠH¹Ù¥É½¹µ•¹ĞY…É¥…‰±•Ì¨¨ƒŠH…‘=A9%}A%}-e€€¡…¹½ÁÑ¥½¹…±±ä=A9%}5=1€¤¸™Ñ•Èå½Ô•¹…‰±”Íå¹Œ¥¸Ñ¡”…ÁÀ°…±Í¼…‘%}11=]}Me9}%M€İ¥Ñ Ñ¡…Ğ™Õ±°Íå¹Œ%°Ñ¡•¸É•‘•Á±½ä¸(Ğ¸=Á•¸Ñ¡”‘•Á±½å•UI0¥¸¡É½µ”½¸å½ÕÈÁ¡½¹”ƒŠHµ•¹ÔƒŠH€¨©‘Ñ¼!½µ”MÉ••¸¨¨¸()Q¡…ĞÌ¥ĞƒŠP™Õ±°Ù½¥”½¹Ù•ÉÍ…Ñ¥½¸™É½´å½ÕÈ¡½µ”ÍÉ••¸¸((ŒŒ9½Ñ•Ì((´Q¡”…ÁÀ¹••‘Ì=A9%}A%}-e€Í•Ğ½¸Ñ¡”Í•ÉÙ•È¸]¥Ñ¡½ÕĞ¥Ğå½Ô±°Í•”„Í•ÑÕÀ¹½Ñ¥”¥¸Ñ¡”¡…Ğ¸(´A…¥$…±Í¼¹••‘Ì%}11=]}Me9}%M€€¡å½ÕÈÍå¹Œ%™É½´Ñ¡”I•µ¥¹‘•ÉÌÑ…ˆ¤¸U¹Ñ¥°Ñ¡…Ğ¥ÌÍ•Ğ°¡…Ğ…¹½…°ÍÑÉ…Ñ•¥•ÌÉ•™ÕÍ”Ñ¡”É•ÅÕ•ÍĞ…¹‘¼¹½Ğ…±°Ñ¡”µ½‘•°¸I•µ¥¹‘•ÉÌ°½…±Ì°…¹Íå¹Œ­••Àİ½É­¥¹œ¸(´Q¡”$µ½‘•°‘•™…Õ±ÑÌÑ¼ÁĞ´Ô¸Øµ±Õ¹…€€¡¡•…À°ÍÕÁÁ½ÉÑÌÑ½½°…±±¥¹œ¤ì½Ù•ÉÉ¥‘”İ¥Ñ =A9%}5=1€¸(´Y½¥”É•½¹¥Ñ¥½¸½Íå¹Ñ¡•Í¥Ì¥Ì‘½¹”‰äÑ¡”‰É½İÍ•È€¡]•ˆMÁ•• A$¤¸EÕ…±¥Ñä‘•Á•¹‘Ì½¸Ñ¡”‘•Ù¥”ì½¸¹‘É½¥¡É½µ”¥ĞÕÍ•Ì½½±”ÌÙ½¥•Ì¸(´9½Ñ¥™¥…Ñ¥½¹Ì™½È‘Õ”É•µ¥¹‘•ÉÌ™¥É”İ¡¥±”Ñ¡”…ÁÀ½Ñ…ˆ¥Ì½Á•¸¸½ÈÑÉÕ”‰…­É½Õ¹ÁÕÍ °Í•ĞÕÀ]•ˆAÕÍ €¬Ñ¡”É½¸©½ˆ‰•±½Ü¸((ŒŒ%¹Ñ•É…Ñ¥½¹Ì((ŒŒŒ½½±”…±•¹‘…È)Ù•ÉäÉ•µ¥¹‘•È¡…Ì„€¨«Â~^O¾â<½½±”…±•¹‘…È¨¨‰ÕÑÑ½¸€¡½Á•¹Ì„ÁÉ”µ™¥±±•€‰…‘•Ù•¹Ğˆ±¥¹¬°¹¼Í¥¸µ¥¸¹••‘•‰äÑ¡”…ÁÀ¤…¹…¸€¨«Š²¾â<€¹¥Ì¨¨‘½İ¹±½…™½ÈÁÁ±”½=ÕÑ±½½¬…±•¹‘…ÉÌ¸%¸¡…Ğ°…Í¬Ñ¡”Í•É•Ñ…ÉäÑ¼…‘Í½µ•Ñ£]´ŞÚ$z{-®éÜj×e next occurrence fires; the foreground checker does the same.
 - **Voice state machine + tests.** Voice UI state is a pure reducer (`lib/voiceMachine.ts`: idle â†’ listening â†’ thinking â†’ speaking) with screen-reader announcements ("Listeningâ€¦", "Thinkingâ€¦", "Speaking â€” tap to stop"). Orb colors: blue pulse = listening, amber spin = thinking, green pulse = speaking. Run `npm test` (vitest) â€” covers every voice transition plus `rollForward` for recurrence. Note: the orb **stops** the voice session; there is no true barge-in.
 - **Client-side due-check.** `lib/dueCheck.ts` fires due reminders via the service worker while the app is open (mount, tab-visible, every 60s) â€” covers the gap left by the daily Hobby cron.
 - **Device management.** The ğŸ”” bell has a **Devices** list showing registered push devices (endpoint tail only, never full endpoints) with a Remove button per device (`GET /api/push/devices`, `POST /api/push/unsubscribe` with `targetDeviceId`).

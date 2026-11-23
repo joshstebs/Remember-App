@@ -27,7 +27,7 @@ export default function PushBell() {
   useEffect(() => {
     (async () => {
       if (!pushSupported()) return;
-      if (!vapidConfigured()) {
+      if (!(await vapidConfigured())) {
         setState('noconfig');
         return;
       }
