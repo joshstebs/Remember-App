@@ -5,12 +5,21 @@ interface Env {
   [key: string]: unknown;
 }
 
+interface WorkerContext {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+interface ScheduledEvent {
+  scheduledTime: number;
+  cron: string;
+}
+
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+  fetch(request: Request, env: Env, ctx: WorkerContext) {
     return app.fetch(request, env, ctx);
   },
 
-  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  scheduled(_controller: ScheduledEvent, env: Env, ctx: WorkerContext) {
     const headers = new Headers();
     if (env.CRON_SECRET) headers.set("authorization", `Bearer ${env.CRON_SECRET}`);
 
