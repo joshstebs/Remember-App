@@ -71,7 +71,9 @@ function getRawClient(): KvClient | null {
   if (rawClient !== undefined) return rawClient;
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  rawClient = url && token ? createClient({ url, token, automaticDeserialization: false, enableAutoPipelining: false }) : null;
+  rawClient = url && token
+    ? createClient({ url, token, automaticDeserialization: false, enableAutoPipelining: false, responseEncoding: 'base64' })
+    : null;
   return rawClient;
 }
 
