@@ -1,4 +1,90 @@
-YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíãm7N‹Z–‹­¦ëeŠw¬ÔŒI•µ•µ‰•ÈƒŠP$M•É•Ñ…Éä()I•µ¥¹‘•È…ÁÀ…¹$Í•É•Ñ…Éä¡…Ñ‰½àÝ¥Ñ ÑÝ¼µÝ…äÙ½¥”½¹Ù•ÉÍ…Ñ¥½¸°¡…ÑAPµÙ½¥”µµ½‘”ÍÑå±”¸((ŒŒ]¡…Ð¥Ð‘½•Ì((´€¨©Y½¥”¡…Ð¨¨èÑ…ÀÑ¡”½Éˆ…¹©ÕÍÐÑ…±¬¸%Ð±¥ÍÑ•¹Ì°Ñ¡¥¹­Ì°…¹Ñ…±­Ì‰…¬½ÕÐ±½Õ¸Q…ÀÑ¡”½Éˆ½È€‰¹Ù½¥”¡…Ðˆ…¹åÑ¥µ”Ñ¼ÍÑ½À¸!…¹‘Ìµ™É•”±½½À­••ÁÌÑ¡”½¹Ù•ÉÍ…Ñ¥½¸½¥¹œ¸(´€¨©Q•áÐ¡…Ð¨¨èÝ½É­Ì±¥­”„¹½Éµ…°¡…Ñ‰½àÑ½¼¸(´€¨©I•µ¥¹‘•ÉÌ¨¨èÍ…ä€‰É•µ¥¹µ”Ñ¼…±°5½´Ñ½µ½ÉÉ½Ü…Ð€ÙÁ´ˆ…¹¥ÐÌÍ…Ù•ƒŠPÝ¥Ñ ‘Õ”µ‘…Ñ”¹½Ñ¥™¥…Ñ¥½¹Ì¸±Í¼…‘Ñ¡•´µ…¹Õ…±±ä¥¸Ñ¡”I•µ¥¹‘•ÉÌÑ…ˆ¸(´€¨©$Í•É•Ñ…Éä¨¨è…¹ÍÝ•ÉÌÅÕ•ÍÑ¥½¹Ì°­••ÁÌÑÉ…¬½˜Ñ¡¥¹Ìå½ÔÑ•±°¥ÐÑ¼É•µ•µ‰•È°±¥ÍÑÌÝ¡…ÐÌ½¸Ñ½‘…ä¸(´€¨©%¹ÍÑ…±±…‰±”¨¨è¥ÐÌ„A]ƒŠP€‰‘Ñ¼!½µ”MÉ••¸ˆ½¸¹‘É½¥½¥=L…¹¥Ð‰•¡…Ù•Ì±¥­”„¹…Ñ¥Ù”…ÁÀ¸((ŒŒ!½Ü¥ÐÝ½É­Ì((´É½¹Ñ•¹è9•áÐ¹©ÌÁÀI½ÕÑ•È€¬QåÁ•MÉ¥ÁÐ°‰Õ¥±Ð™½È±½Õ‘™±…É”]½É­•ÉÌÝ¥Ñ Ù¥¹•áÐ°µ½‰¥±”µ™¥ÉÍÐ‘…É¬U$¸(´Y½¥”¥¸½½ÕÐè]•ˆMÁ•• A$ƒŠP™É•”°¹¼•áÑÉ„­•åÌ¸€¡¡É½µ”½‘”°¥¹±Õ‘¥¹œ¡É½µ”½¸¹‘É½¥°½Ù•È!QQAL¸¤(´	É…¥¸è=Á•¹$€¡ÁÐ´Ô¸Øµ±Õ¹…€‰ä‘•™…Õ±Ð°½Ù•ÉÉ¥‘”Ý¥Ñ =A9%}5=1€¤Ý¥Ñ ™Õ¹Ñ¥½¸…±±¥¹œ¸Q¡”Á…¥É½ÕÑ•ÌÉ•ÅÕ¥É”å½ÕÈÍå¹Œ%Ñ¼‰”±¥ÍÑ•¥¸%}11=]}Me9}%M€¸I•µ¥¹‘•ÈÑ½½±Ì•á•ÕÑ”¥¸Ñ¡”‰É½ÝÍ•È……¥¹ÍÐ±½…±MÑ½É…”¸QÕÉ¸½¸É½ÍÌµ‘•Ù¥”Íå¹ŒÑ¼­••À„½Áä¥¸å½ÕÈ½Ý¸-XÍÑ½É”¸(´I•µ¥¹‘•ÉÌ°½…±Ì°…¹¡…Ð¡¥ÍÑ½ÉäÁ•ÉÍ¥ÍÐ¥¸Ñ¡”‰É½ÝÍ•È¸Må¹Œ¥Ì½ÁÑ¥½¹…°¸((ŒŒIÕ¸¥Ð±½…±±ä()‰…Í )¹Á´¥¹ÍÑ…±°)À€¹•¹Ø¹•á…µÁ±”€¹•¹Ø¹±½…°€€€ŒÑ¡•¸ÁÕÐå½ÕÈ­•ä¥¸€¹•¹Ø¹±½…°)¹Á´ÉÕ¸‘•Ø)€()=Á•¸¡ÑÑÀè¼½±½…±¡½ÍÐèÌÀÀÀ¸Y½¥”™•…ÑÕÉ•Ì¹••¡É½µ”½‘”ìµ¥Œ½Ù•È±½…±¡½ÍÑ€½Õ¹ÑÌ…ÌÍ•ÕÉ”°Í¼¥ÐÝ½É­Ì±½…±±ä¸((ŒŒ•Á±½äÑ¼±½Õ‘™±…É”]½É­•ÉÌ()Q¡”±½Õ‘™±…É”]½É­•ÈÍ•ÉÙ•ÌÑ¡”…ÁÀ…¹A$É½ÕÑ•Ì¸%ÑÌ‘…¥±äÍ¡•‘Õ±•ÑÉ¥•È…±±Ì€½…Á¤½ÁÕÍ ½¡•¬µ‘Õ•€…Ð€ÄÌèÀÀUQ°µ…Ñ¡¥¹œÑ¡”•á¥ÍÑ¥¹œY•É•°Í¡•‘Õ±”¸Q¡”±½Õ‘™±…É”Í•ÑÕÀ­••ÁÌÑ¡”ÕÉÉ•¹ÐUÁÍÑ…Í ½Y•É•°-X½µÁ…Ñ¥‰±”I•‘¥ÌÍÑ½É”°Í¼•á¥ÍÑ¥¹œÍå¹•É•µ¥¹‘•ÉÌ…¹ÁÕÍ É•¥ÍÑÉ…Ñ¥½¹ÌÍÑ…ä¥¸Ñ¡”Í…µ”‘…Ñ…‰…Í”¸((Ä¸M•ÐÑ¡”]½É­•ÈÙ…É¥…‰±•Ì…¹Í•É•ÑÌ±¥ÍÑ•‰•±½Ü¥¸±½Õ‘™±…É”‰•™½É”É½ÕÑ¥¹œÁÉ½‘ÕÑ¥½¸ÑÉ…™™¥Œ¸(È¸IÕ¸¹Á´ÉÕ¸‰Õ¥±éÙ¥¹•áÑ€Ñ¼‰Õ¥±±½…±±ä°½È½¹¹•ÐÑ¡”É•Á½Í¥Ñ½ÉäÑ¼±½Õ‘™±…É”]½É­•ÉÌ	Õ¥±‘Ì¸(Ì¸IÕ¸¹Á´ÉÕ¸‘•Á±½äéÙ¥¹•áÑ€™É½´…¸…ÕÑ¡•¹Ñ¥…Ñ•±½Õ‘™±…É”1$Í•ÍÍ¥½¸¸(Ð¸¡•¬€½…Á¤½¡•…±Ñ¡€…¹Ñ•ÍÐÍå¹Œ°$°…¹ÁÕÍ ½¸Ñ¡”]½É­•ÈÁÉ•Ù¥•ÜUI0‰•™½É”…‘‘¥¹œÉ•µ•µ‰•È¹¡…É‰½ÕÉ…¹‘µ…¥¸¹½µ€…Ì„ÕÍÑ½´‘½µ…¥¸¸()±½Õ‘™±…É”]½É­•ÈÙ…É¥…‰±•Ì½Í•É•ÑÌè=A9%}A%}-e€°%}11=]}Me9}%M€°=A9%}5=1€€¡½ÁÑ¥½¹…°¤°9aQ}AU	1%}YA%}AU	1%}-e€°YA%}AI%YQ}-e€°YA%}MU	)Q€°I=9}MIQ€°…¹½¹”ÍÑ½É…”É•‘•¹Ñ¥…°Á…¥È€¡-Y}IMQ}A%}UI1€€¬-Y}IMQ}A%}Q=-9€½ÈUAMQM!}I%M}IMQ}UI1€€¬UAMQM!}I%M}IMQ}Q=-9€¤¸Q¡”ÁÕ‰±¥ŒYA%­•ä¥ÌÉ•ÑÕÉ¹•‰ä€½…Á¤½ÁÕÍ ½½¹™¥€ì¥Ð¥Ì¹½Ð•µ‰•‘‘•¥¸Ñ¡”‰Õ¥±¸Q¡”™Õ±°$…±±½Ý±¥ÍÐÍå¹Œ%¥ÌÉ•ÅÕ¥É•‰•™½É”Á…¥$É½ÕÑ•ÌÝ½É¬¸()Q¡”•á¥ÍÑ¥¹œY•É•°Í•ÑÕÀÉ•µ…¥¹Ì…Ù…¥±…‰±”…Ì„™…±±‰…¬Õ¹Ñ¥°Ñ¡”±½Õ‘™±…É”]½É­•È…¹ÕÍÑ½´‘½µ…¥¸…É”Ù•É¥™¥•¸((ŒŒ1•…äY•É•°‘•Á±½åµ•¹Ð((Ä¸•Ð…¸=Á•¹$A$­•äè¡ÑÑÁÌè¼½Á±…Ñ™½É´¹½Á•¹…¤¹½´½…Á¤µ­•åÌ(È¸¼Ñ¼¡ÑÑÁÌè¼½Ù•É•°¹½´ƒŠH€¨©‘9•ÜƒŠHAÉ½©•Ð¨¨ƒŠH¥µÁ½ÉÐ©½Í¡ÍÑ•‰Ì½I•µ•µ‰•ÈµÁÁ€¸(Ì¸%¸Y•É•°è€¨©M•ÑÑ¥¹ÌƒŠH¹Ù¥É½¹µ•¹ÐY…É¥…‰±•Ì¨¨ƒŠH…‘=A9%}A%}-e€€¡…¹½ÁÑ¥½¹…±±ä=A9%}5=1€¤¸™Ñ•Èå½Ô•¹…‰±”Íå¹Œ¥¸Ñ¡”…ÁÀ°…±Í¼…‘%}11=]}Me9}%M€Ý¥Ñ Ñ¡…Ð™Õ±°Íå¹Œ%°Ñ¡•¸É•‘•Á±½ä¸(Ð¸=Á•¸Ñ¡”‘•Á±½å•UI0¥¸¡É½µ”½¸å½ÕÈÁ¡½¹”ƒŠHµ•¹ÔƒŠH€¨©‘Ñ¼!½µ”MÉ••¸¨¨¸()Q¡…ÐÌ¥ÐƒŠP™Õ±°Ù½¥”½¹Ù•ÉÍ…Ñ¥½¸™É½´å½ÕÈ¡½µ”ÍÉ••¸¸((ŒŒ9½Ñ•Ì((´Q¡”…ÁÀ¹••‘Ì=A9%}A%}-e€Í•Ð½¸Ñ¡”Í•ÉÙ•È¸]¥Ñ¡½ÕÐ¥Ðå½Ô±°Í•”„Í•ÑÕÀ¹½Ñ¥”¥¸Ñ¡”¡…Ð¸(´A…¥$…±Í¼¹••‘Ì%}11=]}Me9}%M€€¡å½ÕÈÍå¹Œ%™É½´Ñ¡”I•µ¥¹‘•ÉÌÑ…ˆ¤¸U¹Ñ¥°Ñ¡…Ð¥ÌÍ•Ð°¡…Ð…¹½…°ÍÑÉ…Ñ•¥•ÌÉ•™ÕÍ”Ñ¡”É•ÅÕ•ÍÐ…¹‘¼¹½Ð…±°Ñ¡”µ½‘•°¸I•µ¥¹‘•ÉÌ°½…±Ì°…¹Íå¹Œ­••ÀÝ½É­¥¹œ¸(´Q¡”$µ½‘•°‘•™…Õ±ÑÌÑ¼ÁÐ´Ô¸Øµ±Õ¹…€€¡¡•…À°ÍÕÁÁ½ÉÑÌÑ½½°…±±¥¹œ¤ì½Ù•ÉÉ¥‘”Ý¥Ñ =A9%}5=1€¸(´Y½¥”É•½¹¥Ñ¥½¸½Íå¹Ñ¡•Í¥Ì¥Ì‘½¹”‰äÑ¡”‰É½ÝÍ•È€¡]•ˆMÁ•• A$¤¸EÕ…±¥Ñä‘•Á•¹‘Ì½¸Ñ¡”‘•Ù¥”ì½¸¹‘É½¥¡É½µ”¥ÐÕÍ•Ì½½±”ÌÙ½¥•Ì¸(´9½Ñ¥™¥…Ñ¥½¹Ì™½È‘Õ”É•µ¥¹‘•ÉÌ™¥É”Ý¡¥±”Ñ¡”…ÁÀ½Ñ…ˆ¥Ì½Á•¸¸½ÈÑÉÕ”‰…­É½Õ¹ÁÕÍ °Í•ÐÕÀ]•ˆAÕÍ €¬Ñ¡”É½¸©½ˆ‰•±½Ü¸((ŒŒ%¹Ñ•É…Ñ¥½¹Ì((ŒŒŒ½½±”…±•¹‘…È)Ù•ÉäÉ•µ¥¹‘•È¡…Ì„€¨«Â~^O¾â<½½±”…±•¹‘…È¨¨‰ÕÑÑ½¸€¡½Á•¹Ì„ÁÉ”µ™¥±±•€‰…‘•Ù•¹Ðˆ±¥¹¬°¹¼Í¥¸µ¥¸¹••‘•‰äÑ¡”…ÁÀ¤…¹…¸€¨«Š²¾â<€¹¥Ì¨¨‘½Ý¹±½…™½ÈÁÁ±”½=ÕÑ±½½¬…±•¹‘…ÉÌ¸%¸¡…Ð°…Í¬Ñ¡”Í•É•Ñ…ÉäÑ¼…‘Í½µ•Ñ£]´ÞÚ$z{-®éÜj×e next occurrence fires; the foreground checker does the same.
+# Remember â€” AI Secretary
+
+Reminder app and AI secretary chatbox with two-way voice conversation, ChatGPT-voice-mode style.
+
+## What it does
+
+- **Voice chat**: tap the orb and just talk. It listens, thinks, and talks back out loud. Tap the orb or "End voice chat" anytime to stop. Hands-free loop keeps the conversation going.
+- **Text chat**: works like a normal chatbox too.
+- **Reminders**: say "remind me to call Mom tomorrow at 6pm" and it's saved â€” with due-date notifications. Also add them manually in the Reminders tab.
+- **AI secretary**: answers questions, keeps track of things you tell it to remember, lists what's on today.
+- **Installable**: it's a PWA â€” "Add to Home Screen" on Android/iOS and it behaves like a native app.
+
+## How it works
+
+- Frontend: Next.js App Router + TypeScript, built for Cloudflare Workers with vinext, mobile-first dark UI.
+- Voice in/out: Web Speech API â€” free, no extra keys. (Chrome/Edge, including Chrome on Android, over HTTPS.)
+- Brain: OpenAI (`gpt-5.6-luna` by default, override with `OPENAI_MODEL`) with function calling. The paid routes require your sync ID to be listed in `AI_ALLOWED_SYNC_IDS`. Reminder tools execute in the browser against localStorage. Turn on cross-device sync to keep a copy in your own KV store.
+- Reminders, goals, and chat history persist in the browser. Sync is optional.
+
+## Run it locally
+
+```bash
+npm install
+cp .env.example .env.local   # then put your key in .env.local
+npm run dev
+```
+
+Open http://localhost:3000. Voice features need Chrome/Edge; mic over `localhost` counts as secure, so it works locally.
+
+## Deploy to Cloudflare Workers
+
+The Cloudflare Worker serves the app and API routes. Its daily scheduled trigger calls `/api/push/check-due` at 13:00 UTC, matching the existing Vercel schedule. The Cloudflare setup keeps the current Upstash/Vercel KV compatible Redis store, so existing synced reminders and push registrations stay in the same database.
+
+1. Set the Worker variables and secrets listed below in Cloudflare before routing production traffic.
+2. Run `npm run build:vinext` to build locally, or connect the repository to Cloudflare Workers Builds.
+3. Run `npm run deploy:vinext` from an authenticated Cloudflare CLI session.
+4. Check `/api/health` and test sync, AI, and push on the Worker preview URL before adding `remember.harbourandmain.com` as a custom domain.
+
+Cloudflare Worker variables/secrets: `OPENAI_API_KEY`, `AI_ALLOWED_SYNC_IDS`, `OPENAI_MODEL` (optional), `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, and one storage credential pair (`KV_REST_API_URL` + `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`). The public VAPID key is returned by `/api/push/config`; it is not embedded in the build. The full AI allowlist sync ID is required before paid AI routes work.
+
+The existing Vercel setup remains available as a fallback until the Cloudflare Worker and custom domain are verified.
+
+## Legacy Vercel deployment
+
+1. Get an OpenAI API key: https://platform.openai.com/api-keys
+2. Go to https://vercel.com â†’ **Add New â†’ Project** â†’ import `joshstebs/Remember-App`.
+3. In Vercel: **Settings â†’ Environment Variables** â†’ add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`). After you enable sync in the app, also add `AI_ALLOWED_SYNC_IDS` with that full sync ID, then redeploy.
+4. Open the deployed URL in Chrome on your phone â†’ menu â†’ **Add to Home Screen**.
+
+That's it â€” full voice conversation from your home screen.
+
+## Notes
+
+- The app needs `OPENAI_API_KEY` set on the server. Without it you'll see a setup notice in the chat.
+- Paid AI also needs `AI_ALLOWED_SYNC_IDS` (your sync ID from the Reminders tab). Until that is set, chat and goal strategies refuse the request and do not call the model. Reminders, goals, and sync keep working.
+- The AI model defaults to `gpt-5.6-luna` (cheap, supports tool calling); override with `OPENAI_MODEL`.
+- Voice recognition/synthesis is done by the browser (Web Speech API). Quality depends on the device; on Android Chrome it uses Google's voices.
+- Notifications for due reminders fire while the app/tab is open. For true background push, set up Web Push + the cron job below.
+
+## Integrations
+
+### Google Calendar
+Every reminder has a **ðŸ—“ï¸ Google Calendar** button (opens a pre-filled "add event" link, no sign-in needed by the app) and an **â¬‡ï¸ .ics** download for Apple/Outlook calendars. In chat, ask the secretary to add something with a date and it will offer the calendar link.
+
+### Push notifications (Web Push)
+1. Generate VAPID keys: `node scripts/gen-vapid.mjs`
+2. Add to env: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (public), `VAPID_PRIVATE_KEY` (private), `VAPID_SUBJECT=mailto:you@example.com`.
+3. Tap the ðŸ”” bell in the app header to subscribe, then **Test** to verify.
+4. For background delivery when the app is closed: connect Vercel KV (see below) and keep the `vercel.json` cron â€” once daily at 9am EDT on the Hobby plan, `/api/push/check-due` pushes due reminders to subscribed devices. While the app is open, a client-side checker also fires due reminders (on load, when the tab becomes visible, and every 60s). Set `CRON_SECRET` in env (Vercel auto-provides it for cron jobs) to harden the endpoint. If `CRON_SECRET` is unset in production, the endpoint runs in degraded mode: the scheduled cron is allowed through, throttled to one due-scan per 15 minutes (tracked in your KV store) so stray hits can't spam pushes.
+
+### Cross-device sync
+1. Create the store: Vercel dashboard â†’ your team â†’ **Storage** â†’ scroll to **Marketplace Database Providers** â†’ **Upstash** â†’ create a Redis database (any name, pick a region near you). If you see a native **KV** card instead, that works too.
+2. When prompted, **connect it to the `remember-app` project** â€” this adds the env vars automatically (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` / `KV_REST_API_TOKEN`).
+3. Redeploy the project so the new env vars take effect.
+4. In the Reminders tab tap **ðŸ”„ Enable cross-device sync** â€” you'll get a sync ID.
+5. On the other device, paste that ID into **Link** and the lists merge (per-reminder newest-wins; deletions are preserved).
+6. Without a store configured, sync/push APIs use in-memory storage **in local dev only**. In production they return `503 SYNC_STORAGE_MISSING` with instructions â€” see "Audit follow-ups" below.
+
+Privacy note: synced reminders are stored as-is in your own KV store so the server can check due dates for push. If you'd rather keep everything on-device, just don't enable sync.
+
+## Audit follow-ups
+
+Changes from the Sept 2026 audit (Atlas recommendations), kept as a personal utility:
+
+- **Production storage is required.** Sync and push APIs no longer silently fall back to in-memory storage in production â€” they throw `StorageNotConfiguredError` and return `503 { error: 'SYNC_STORAGE_MISSING', detail }` naming the env vars to set (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`). The in-memory fallback is dev-only. After deploying, hit `/api/health` to confirm: it reports `{ storage: 'kv'|'memory'|'missing', push: 'configured'|'missing', cronSecret: boolean, aiAllowlist: boolean, env }` without leaking secret values.
+- **Cron endpoint: secret + degraded mode.** When `CRON_SECRET` is set, `/api/push/check-due` requires the bearer token (401 otherwise). When it's unset in production, the endpoint runs in degraded mode so the daily Vercel Cron still works: the scan is allowed through but throttled to one run per 15 minutes (last-run timestamp in durable KV storage), preventing push spam from stray hits. `/api/health` reports `cronMode: 'secret'|'degraded'` alongside `cronSecret`.
+- **Recurring reminders.** `create_reminder` accepts `recurrence: 'daily'|'weekly'` ("remind me every morning"), and there's a new `update_reminder` tool for editing title/due date/notes/recurrence by id or unambiguous title. After a push fires for a recurring reminder, the cron rolls its due date forward so the next occurrence fires; the foreground checker does the same.
 - **Voice state machine + tests.** Voice UI state is a pure reducer (`lib/voiceMachine.ts`: idle â†’ listening â†’ thinking â†’ speaking) with screen-reader announcements ("Listeningâ€¦", "Thinkingâ€¦", "Speaking â€” tap to stop"). Orb colors: blue pulse = listening, amber spin = thinking, green pulse = speaking. Run `npm test` (vitest) â€” covers every voice transition plus `rollForward` for recurrence. Note: the orb **stops** the voice session; there is no true barge-in.
 - **Client-side due-check.** `lib/dueCheck.ts` fires due reminders via the service worker while the app is open (mount, tab-visible, every 60s) â€” covers the gap left by the daily Hobby cron.
 - **Device management.** The ðŸ”” bell has a **Devices** list showing registered push devices (endpoint tail only, never full endpoints) with a Remove button per device (`GET /api/push/devices`, `POST /api/push/unsubscribe` with `targetDeviceId`).
