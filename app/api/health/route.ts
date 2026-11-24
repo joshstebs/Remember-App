@@ -2,6 +2,7 @@
 // up WITHOUT exposing any secret values. Useful after a deploy to confirm
 // KV and push are actually configured.
 
+import { aiAllowlistConfigured } from '@/lib/aiGuard';
 import { storageKind } from '@/lib/kv';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,8 @@ export async function GET() {
     // 'secret' = check-due requires the bearer token; 'degraded' = check-due
     // allows the scheduled cron through, throttled to one scan per 15 min.
     cronMode: process.env.CRON_SECRET ? 'secret' : 'degraded',
+    // True when at least one sync ID may call the paid AI routes. The IDs stay server-side.
+    aiAllowlist: aiAllowlistConfigured(),
     env: process.env.NODE_ENV || 'unknown',
   });
 }

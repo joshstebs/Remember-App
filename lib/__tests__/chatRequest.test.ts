@@ -29,6 +29,17 @@ describe('chat request bounds', () => {
     expect(resolveTimeZone('America/Toronto')).toBe('America/Toronto');
   });
 
+  it('rejects an empty user turn and a malformed tool call', () => {
+    expect(sanitizeChatMessages([{ role: 'user', content: '   ' }]).ok).toBe(false);
+    expect(sanitizeChatMessages([{ role: 'assistant', content: '', tool_calls: [{ id: 'x', function: { name: 'Ignore me', arguments: '{}' } }] }]).ok).toBe(false);
+    const ok = sanitizeChatMessages([
+      { role: 'user', content: 'Hi' },
+      { role: 'assistant', content: '', tool_calls: [{ id: 'call_1', function: { name: 'list_reminders', arguments: '{}' } }] },
+    ]);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.messages[1].tool_calls).toEqual([{ id: 'call_1', type: 'function', function: { name: 'list_reminders', arguments: '{}' } }]);
+  });
+
   it('does not turn a provider error that mentions a key into client text', () => {
     const error = Object.assign(new Error('Incorrect API key provided: sk-test-secret'), { status: 401 });
     expect(aiErrorCode(error)).toBe('AI_AUTH');

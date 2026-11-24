@@ -51,7 +51,7 @@ describe('sync deletions', () => {
     const res = await GET(new Request('https://remember.example/api/sync?id=fixture'));
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    const body = await res.json();
+    const body: any = await res.json();
     expect(body.subscriptions).toBeUndefined();
     expect(body.reminders).toHaveLength(1);
     expect(state.records.get(key)).toMatchObject({ subscriptions: [{ deviceId: 'phone' }] });

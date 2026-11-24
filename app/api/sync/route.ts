@@ -74,7 +74,10 @@ const PRIVATE = { 'Cache-Control': 'no-store' };
 const MAX_SYNC_JSON = 500_000;
 
 export async function GET(req: Request) {
-  const id = new URL(req.url).searchParams.get('id');
+  const url = new URL(req.url);
+  // Header avoids putting the capability in the URL. The query param stays so
+  // copies of the app from before this change can still pull.
+  const id = req.headers.get('x-remember-sync-id') || url.searchParams.get('id');
   if (!validRecordId(id)) return Response.json({ error: 'Missing id.' }, { status: 400 });
   try {
     const rec = await sGet<SyncRecord>(syncKey(id));

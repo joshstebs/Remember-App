@@ -1,6 +1,9 @@
 // Client-side Web Push helpers.
 
+import { validRecordId } from './ids';
 import { getSyncId, enableSync, pushSync } from './sync';
+
+let ephemeralDeviceId: string | null = null;
 
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
@@ -20,20 +23,39 @@ export function pushSupported(): boolean {
   );
 }
 
-export function vapidConfigured(): boolean {
-  return !!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+let vapidKeyRequest: Promise<string | null> | null = null;
+
+async function getVapidPublicKey(): Promise<string | null> {
+  if (!vapidKeyRequest) {
+    vapidKeyRequest = fetch('/api/push/config', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const body = (await response.json()) as { publicKey?: unknown };
+        return typeof body?.publicKey === 'string' && body.publicKey ? body.publicKey : null;
+      })
+      .catch(() => null);
+  }
+  return vapidKeyRequest;
+}
+
+export async function vapidConfigured(): Promise<boolean> {
+  return !!(await getVapidPublicKey());
 }
 
 export function getDeviceId(): string {
   try {
     let id = localStorage.getItem('remember.device-id.v1');
-    if (!id) {
+    // The old fallback was a shared key, so devices that could not persist
+    // storage would register push under one record.
+    if (!id || id === 'unknown-device' || !validRecordId(id)) {
       id = crypto.randomUUID();
       localStorage.setItem('remember.device-id.v1', id);
     }
+    ephemeralDeviceId = null;
     return id;
   } catch {
-    return 'unknown-device';
+    if (!ephemeralDeviceId) ephemeralDeviceId = crypto.randomUUID();
+    return ephemeralDeviceId;
   }
 }
 
@@ -47,7 +69,7 @@ export async function getPushSubscription(): Promise<PushSubscription | null> {
 }
 
 export async function subscribePush(syncId: string | null, deviceId: string): Promise<boolean> {
-  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const key = await getVapidPublicKey();
   if (!key) return false;
   // The server-side daily due-scan only looks at sync datasets. Make sure this
   // device's reminders live under a sync key BEFORE registering the
@@ -154,11 +176,12 @@ export interface PushDeviceInfo {
 /** List the devices registered for push (never exposes full endpoints). */
 export async function listPushDevices(syncId: string | null): Promise<PushDeviceInfo[]> {
   try {
+    const headers: Record<string, string> = {};
     const q = new URLSearchParams();
-    if (syncId) q.set('syncId', syncId);
+    if (syncId) headers['X-Remember-Sync-Id'] = syncId;
     else q.set('deviceId', getDeviceId());
-    const res = await fetch(`/api/push/devices?${q.toString()}`);
-    const data = await res.json();
+    const res = await fetch(`/api/push/devices?${q.toString()}`, { headers });
+    const data = (await res.json()) as { ok?: boolean; devices?: PushDeviceInfo[] };
     return data?.ok && Array.isArray(data.devices) ? data.devices : [];
   } catch {
     return [];
