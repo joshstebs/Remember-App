@@ -144,7 +144,7 @@ export default function Goals() {
         const code = data?.error;
         throw new Error(
           code === 'NO_API_KEY'
-            ? 'Add OPENAI_API_KEY on the server to get strategies.'
+            ? 'Add COMMANDCODE_API_KEY or OPENROUTER_API_KEY on the server to get strategies.'
             : code === 'AI_AUTH'
               ? 'The AI key was rejected. Check the server configuration.'
               : code === 'AI_SYNC_REQUIRED'

@@ -186,7 +186,7 @@ export default function Chat() {
         <div className="notice" role="alert">
           <strong>One-time setup needed.</strong>
           <p>
-            Add your <code>OPENAI_API_KEY</code> as an environment variable wherever this app is hosted (Vercel → Project
+            Add your <code>COMMANDCODE_API_KEY or OPENROUTER_API_KEY</code> as an environment variable wherever this app is hosted (Vercel → Project
             Settings → Environment Variables), then redeploy. See the README for the 2-minute setup.
           </p>
         </div>
@@ -194,7 +194,7 @@ export default function Chat() {
       {notice === 'AI_AUTH' && (
         <div className="notice" role="alert">
           <strong>The AI key was rejected.</strong>
-          <p>Check OPENAI_API_KEY on the server, then redeploy. Reminders already on this device are untouched.</p>
+          <p>Check COMMANDCODE_API_KEY or OPENROUTER_API_KEY on the server, then redeploy. Reminders already on this device are untouched.</p>
         </div>
       )}
       {notice === 'AI_REQUEST_FAILED' && (
