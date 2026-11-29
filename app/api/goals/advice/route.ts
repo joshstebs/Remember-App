@@ -1,13 +1,12 @@
+import { aiProviderConfigured, withAiProvider } from '@/lib/aiProvider';
 // POST /api/goals/advice — generate practical strategies for a goal.
 // The API key stays server-side; the client caches the result per goal.
 import { aiErrorCode } from '@/lib/chatRequest';
 import {
   AI_MAX_OUTPUT_TOKENS,
-  AI_TIMEOUT_MS,
   aiJson,
   claimAiCall,
   clientIp,
-  createAiClient,
   readIdempotencyKey,
   readJsonBody,
   requireAiUser,
@@ -33,8 +32,7 @@ export async function POST(req: Request) {
   const idempotencyKey = readIdempotencyKey(req);
   if (idempotencyKey instanceof Response) return idempotencyKey;
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return aiJson({ error: 'NO_API_KEY' }, 503);
+  if (!aiProviderConfigured()) return aiJson({ error: 'NO_API_KEY' }, 503);
 
   const title = goal.title.trim().slice(0, MAX_TITLE);
   const description = typeof goal.description === 'string' ? goal.description.trim().slice(0, MAX_DESC) : '';
@@ -67,17 +65,22 @@ Respond ONLY with valid JSON: {"strategies": ["...", "..."]}`;
   if (claim instanceof Response) return claim;
 
   try {
-    const client = createAiClient(apiKey);
-    const completion = await client.chat.completions.create(
+    const completion = await withAiProvider(async (client, model, timeout) => {
+      const result = await client.chat.completions.create(
       {
-        model: process.env.OPENAI_MODEL || 'gpt-5.6-luna',
+        model,
         messages: [{ role: 'user', content: prompt }],
         response_format: { type: 'json_object' },
-        reasoning_effort: 'none',
-        max_completion_tokens: AI_MAX_OUTPUT_TOKENS,
+        max_tokens: AI_MAX_OUTPUT_TOKENS,
       },
-      { timeout: AI_TIMEOUT_MS, maxRetries: 0 }
-    );
+      { timeout, maxRetries: 0 }
+      );
+      const message = result.choices[0]?.message;
+      if (!message) throw new Error('Empty AI response');
+      const parsed = JSON.parse(message.content || '{}');
+      if (!Array.isArray(parsed.strategies) || !parsed.strategies.some((s: unknown) => typeof s === 'string' && s.trim())) throw new Error('Invalid AI strategies');
+      return result;
+    });
     const raw = completion.choices[0]?.message?.content || '{}';
     let parsedReply: { strategies?: unknown } = {};
     try {
