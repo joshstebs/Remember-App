@@ -110,6 +110,28 @@ export async function ensureVoices(): Promise<void> {
   });
 }
 
+const CALENDAR_BOILERPLATE =
+  /google calendar|calendar (?:link|button|download)|ics file|add (?:it|this|that) to your calendar/i;
+
+/** Text that is safe and useful to read aloud, without links or calendar boilerplate. */
+export function speechText(text: string): string {
+  const withoutLinks = text.replace(/\.ics\b/gi, 'ics file')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label: string, url: string) =>
+      CALENDAR_BOILERPLATE.test(label) || /calendar\.google\./i.test(url) ? '' : label
+    )
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/[*_#`>|]/g, '')
+    .replace(/\n{2,}/g, '. ');
+  const sentences = withoutLinks.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+  return sentences
+    .filter((sentence) => !CALENDAR_BOILERPLATE.test(sentence))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([.!?])/g, '$1')
+    .trim()
+    .slice(0, 900);
+}
+
 /** Speak text aloud. Resolves when finished (or if speech is unavailable). */
 export function speak(text: string): Promise<void> {
   return new Promise((resolve) => {
@@ -123,13 +145,7 @@ export function speak(text: string): Promise<void> {
     } catch {
       /* noop */
     }
-    // Strip markdown so it sounds natural when read aloud.
-    const clean = text
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/[*_#`>|]/g, '')
-      .replace(/\n{2,}/g, '. ')
-      .trim()
-      .slice(0, 900);
+    const clean = speechText(text);
     if (!clean) {
       resolve();
       return;
