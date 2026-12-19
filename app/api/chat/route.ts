@@ -1,12 +1,11 @@
+import { aiProviderConfigured, withAiProvider } from '@/lib/aiProvider';
 import { TOOL_DEFS } from '@/lib/tools';
 import { aiErrorCode, resolveTimeZone, sanitizeChatMessages } from '@/lib/chatRequest';
 import {
   AI_MAX_OUTPUT_TOKENS,
-  AI_TIMEOUT_MS,
   aiJson,
   claimAiCall,
   clientIp,
-  createAiClient,
   readIdempotencyKey,
   readJsonBody,
   requireAiUser,
@@ -49,8 +48,7 @@ export async function POST(req: Request) {
   const idempotencyKey = readIdempotencyKey(req);
   if (idempotencyKey instanceof Response) return idempotencyKey;
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return aiJson({ error: 'NO_API_KEY' }, 503);
+  if (!aiProviderConfigured()) return aiJson({ error: 'NO_API_KEY' }, 503);
 
   const claim = await claimAiCall(user.syncId, idempotencyKey, clientIp(req), 'chat');
   if (claim instanceof Response) return claim;
@@ -64,19 +62,22 @@ export async function POST(req: Request) {
   }
 
   try {
-    const client = createAiClient(apiKey);
-    const completion = await client.chat.completions.create(
+    const completion = await withAiProvider(async (client, model, timeout) => {
+      const result = await client.chat.completions.create(
       {
-        model: process.env.OPENAI_MODEL || 'gpt-5.6-luna',
+        model,
         messages: [{ role: 'system', content: systemPrompt(now, tz) }, ...cleaned.messages] as never,
         tools: TOOL_DEFS,
         tool_choice: 'auto',
-        // gpt-5.6-luna rejects function tools on /v1/chat/completions unless reasoning is off
-        reasoning_effort: 'none',
-        max_completion_tokens: AI_MAX_OUTPUT_TOKENS,
+        max_tokens: AI_MAX_OUTPUT_TOKENS,
       },
-      { timeout: AI_TIMEOUT_MS, maxRetries: 0 }
-    );
+      { timeout, maxRetries: 0 }
+      );
+      const message = result.choices[0]?.message;
+      if (!message) throw new Error('Empty AI response');
+      if (!message.content?.trim() && !message.tool_calls?.length) throw new Error('Empty AI response');
+      return result;
+    });
     const msg = completion.choices[0]?.message;
     const payload = {
       message: {

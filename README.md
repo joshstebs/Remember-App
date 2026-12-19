@@ -14,7 +14,7 @@ Reminder app and AI secretary chatbox with two-way voice conversation, ChatGPT-v
 
 - Frontend: Next.js App Router + TypeScript, built for Cloudflare Workers with vinext, mobile-first dark UI.
 - Voice in/out: Web Speech API — free, no extra keys. (Chrome/Edge, including Chrome on Android, over HTTPS.)
-- Brain: OpenAI (`gpt-5.6-luna` by default, override with `OPENAI_MODEL`) with function calling. The paid routes require your sync ID to be listed in `AI_ALLOWED_SYNC_IDS`. Reminder tools execute in the browser against localStorage. Turn on cross-device sync to keep a copy in your own KV store.
+- Brain: Command Code (`deepseek/deepseek-v4.1-flash-fast` by default, override with `COMMANDCODE_MODEL`) with free-only OpenRouter fallback (`openrouter/free`) with function calling. The paid routes require your sync ID to be listed in `AI_ALLOWED_SYNC_IDS`. Reminder tools execute in the browser against localStorage. Turn on cross-device sync to keep a copy in your own KV store.
 - Reminders, goals, and chat history persist in the browser. Sync is optional.
 
 ## Run it locally
@@ -36,24 +36,24 @@ The Cloudflare Worker serves the app and API routes. Its daily scheduled trigger
 3. Run `npm run deploy:vinext` from an authenticated Cloudflare CLI session.
 4. Check `/api/health` and test sync, AI, and push on the Worker preview URL before adding `remember.harbourandmain.com` as a custom domain.
 
-Cloudflare Worker variables/secrets: `OPENAI_API_KEY`, `AI_ALLOWED_SYNC_IDS`, `OPENAI_MODEL` (optional), `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, and one storage credential pair (`KV_REST_API_URL` + `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`). The public VAPID key is returned by `/api/push/config`; it is not embedded in the build. The full AI allowlist sync ID is required before paid AI routes work.
+Cloudflare Worker variables/secrets: `COMMANDCODE_API_KEY`, `OPENROUTER_API_KEY`, `AI_ALLOWED_SYNC_IDS`, `COMMANDCODE_MODEL` (optional), `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, and one storage credential pair (`KV_REST_API_URL` + `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`). The public VAPID key is returned by `/api/push/config`; it is not embedded in the build. The full AI allowlist sync ID is required before paid AI routes work.
 
 The existing Vercel setup remains available as a fallback until the Cloudflare Worker and custom domain are verified.
 
 ## Legacy Vercel deployment
 
-1. Get an OpenAI API key: https://platform.openai.com/api-keys
+1. Get a Command Code API key and a free OpenRouter API key.
 2. Go to https://vercel.com → **Add New → Project** → import `joshstebs/Remember-App`.
-3. In Vercel: **Settings → Environment Variables** → add `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`). After you enable sync in the app, also add `AI_ALLOWED_SYNC_IDS` with that full sync ID, then redeploy.
+3. In Vercel: **Settings → Environment Variables** → add `COMMANDCODE_API_KEY` and `OPENROUTER_API_KEY` (and optionally `COMMANDCODE_MODEL`). After you enable sync in the app, also add `AI_ALLOWED_SYNC_IDS` with that full sync ID, then redeploy.
 4. Open the deployed URL in Chrome on your phone → menu → **Add to Home Screen**.
 
 That's it — full voice conversation from your home screen.
 
 ## Notes
 
-- The app needs `OPENAI_API_KEY` set on the server. Without it you'll see a setup notice in the chat.
+- The app needs `COMMANDCODE_API_KEY` or `OPENROUTER_API_KEY` set on the server. Without it you'll see a setup notice in the chat.
 - Paid AI also needs `AI_ALLOWED_SYNC_IDS` (your sync ID from the Reminders tab). Until that is set, chat and goal strategies refuse the request and do not call the model. Reminders, goals, and sync keep working.
-- The AI model defaults to `gpt-5.6-luna` (cheap, supports tool calling); override with `OPENAI_MODEL`.
+- Command Code runs first; the free router is attempted once if the primary fails or is not configured. No paid fallback. Free providers may have rate limits and different data retention policies.
 - Voice recognition/synthesis is done by the browser (Web Speech API). Quality depends on the device; on Android Chrome it uses Google's voices.
 - Notifications for due reminders fire while the app/tab is open. For true background push, set up Web Push + the cron job below.
 
@@ -91,14 +91,14 @@ Changes from the Sept 2026 audit (Atlas recommendations), kept as a personal uti
 
 ### Paid AI access
 
-`/api/chat` and `/api/goals/advice` are the only routes that call OpenAI. They accept the sync ID you already use for cross-device sync (`X-Remember-Sync-Id`) and allow the call only when that ID is listed in `AI_ALLOWED_SYNC_IDS`. There is no separate login. An ID that is not on the list, including one a stranger just made up, is rejected before the model is called.
+`/api/chat` and `/api/goals/advice` are the only routes that call the AI providers. They accept the sync ID you already use for cross-device sync (`X-Remember-Sync-Id`) and allow the call only when that ID is listed in `AI_ALLOWED_SYNC_IDS`. There is no separate login. An ID that is not on the list, including one a stranger just made up, is rejected before the model is called.
 
 The same KV store used for sync keeps the cost guards:
 
 - 200 model calls per sync ID per UTC day (`AI_DAILY_CALL_CAP`)
 - 40 calls per sync ID per 10 minutes (`AI_WINDOW_LIMIT`)
 - 60 calls per IP per 10 minutes (`AI_IP_WINDOW_LIMIT`)
-- output capped at 1024 tokens, provider timeout 20 seconds, and the OpenAI client does not retry
+- output capped at 1024 tokens, combined provider timeout 20 seconds, with at most one primary and one free fallback attempt; the SDK does not retry
 - each browser attempt sends an `Idempotency-Key`; a retry of that attempt returns the stored result instead of calling the model again
 
 In production these counters require the KV store. If it is missing, the AI routes return `503` and do not call the model. `/api/health` reports `aiAllowlist: true|false` and never includes the sync ID or any secret.
@@ -119,7 +119,7 @@ app/
   page.tsx            Tab shell (Chat / Reminders) + due-reminder checker
   layout.tsx          Metadata, PWA manifest, service worker registration
   globals.css         All styles (dark, mobile-first)
-  api/chat/route.ts   OpenAI proxy; allowlisted sync ID, limits, idempotency
+  api/chat/route.ts   AI provider proxy; allowlisted sync ID, limits, idempotency
   api/sync/route.ts   Cross-device sync storage (merge by updatedAt)
   api/health/route.ts Deployment health check (storage/push/cron status, no secrets)
   api/push/subscribe|unsubscribe|test|check-due|devices   Web Push endpoints + device list

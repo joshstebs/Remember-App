@@ -36,7 +36,11 @@ describe('AI routes', () => {
     constructed.args.length = 0;
     create.mockResolvedValue({ choices: [{ message: { content: 'Hello', tool_calls: [] } }] });
     clearServerMemoryForTests();
-    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    vi.stubEnv('OPENAI_API_KEY', 'ignored-openai-key');
+    vi.stubEnv('COMMANDCODE_API_KEY', 'test-key');
+    vi.stubEnv('CMD_API_KEY', '');
+    vi.stubEnv('COMMANDCODE_MODEL', '');
+    vi.stubEnv('OPENROUTER_API_KEY', '');
     vi.stubEnv('AI_ALLOWED_SYNC_IDS', `${SYNC},${OTHER}`);
     vi.stubEnv('AI_DAILY_CALL_CAP', '100');
     vi.stubEnv('AI_WINDOW_LIMIT', '100');
@@ -76,10 +80,12 @@ describe('AI routes', () => {
     const res = await chat(authed('https://remember.example/api/chat', { messages: [{ role: 'user', content: 'Hi' }] }));
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toContain('no-store');
-    expect(constructed.args[0]).toMatchObject({ apiKey: 'test-key', maxRetries: 0, timeout: 20_000 });
-    const params = (create.mock.calls as unknown as [{ max_completion_tokens: number; messages: { content: string }[] }, { maxRetries: number }][])[0];
-    expect(params[0].max_completion_tokens).toBe(1024);
-    expect(params[1]).toMatchObject({ maxRetries: 0, timeout: 20_000 });
+    expect(constructed.args[0]).toMatchObject({ apiKey: 'test-key', baseURL: 'https://api.commandcode.ai/provider/v1', maxRetries: 0 });
+    const params = (create.mock.calls as unknown as [{ max_tokens: number; messages: { content: string }[] }, { maxRetries: number }][])[0];
+    expect(params[0].max_tokens).toBe(1024);
+    expect(params[1]).toMatchObject({ maxRetries: 0 });
+    expect(params[1]).toHaveProperty('timeout', expect.any(Number));
+    expect(params[0]).toHaveProperty('model', 'deepseek/deepseek-v4.1-flash-fast');
     expect(params[0].messages[0].content).toContain('America/Toronto');
   });
 
@@ -204,6 +210,44 @@ describe('AI routes', () => {
     const text = await res.text();
     expect(text).not.toContain('sk-test-secret');
     expect(text).toContain('AI_AUTH');
+  });
+
+  it('uses Command Code first and only falls back to the free router', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'fallback-key');
+    create.mockRejectedValueOnce(Object.assign(new Error('limited'), { status: 429 }));
+    const key = 'idem-provider-fallback-001';
+    const body = { messages: [{ role: 'user', content: 'Hi' }] };
+    expect((await chat(authed('https://remember.example/api/chat', body, key))).status).toBe(200);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(constructed.args[0]).toMatchObject({ baseURL: 'https://api.commandcode.ai/provider/v1', apiKey: 'test-key', maxRetries: 0 });
+    expect(constructed.args[1]).toMatchObject({ baseURL: 'https://openrouter.ai/api/v1', apiKey: 'fallback-key', maxRetries: 0 });
+    expect((create.mock.calls as unknown[][])[0]?.[0]).toMatchObject({ model: 'deepseek/deepseek-v4.1-flash-fast', tool_choice: 'auto' });
+    expect((create.mock.calls as unknown[][])[1]?.[0]).toMatchObject({ model: 'openrouter/free', tool_choice: 'auto' });
+    expect((await chat(authed('https://remember.example/api/chat', body, key))).status).toBe(200);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not call OpenRouter when Command Code succeeds', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'fallback-key');
+    expect((await chat(authed('https://remember.example/api/chat', { messages: [{ role: 'user', content: 'Hi' }] }))).status).toBe(200);
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it('uses free OpenRouter for goal advice when primary returns invalid JSON', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'fallback-key');
+    create.mockResolvedValueOnce({ choices: [{ message: { content: 'invalid', tool_calls: [] } }] });
+    create.mockResolvedValueOnce({ choices: [{ message: { content: '{"strategies":["Make a plan"]}', tool_calls: [] } }] });
+    const res = await advice(authed('https://remember.example/api/goals/advice', { goal: { title: 'Read more' } }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ strategies: ['Make a plan'] });
+    expect((create.mock.calls as unknown[][])[1]?.[0]).toMatchObject({ model: 'openrouter/free', response_format: { type: 'json_object' } });
+  });
+
+  it('does not call the legacy OpenAI provider if no supported key exists', async () => {
+    vi.stubEnv('COMMANDCODE_API_KEY', '');
+    const res = await chat(authed('https://remember.example/api/chat', { messages: [{ role: 'user', content: 'Hi' }] }));
+    expect(res.status).toBe(503);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('does not put the allowlist into the health check', async () => {

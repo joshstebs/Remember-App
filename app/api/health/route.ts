@@ -1,3 +1,4 @@
+import { aiProviderStatus } from '@/lib/aiProvider';
 // Public deployment health check. Reports which backing services are wired
 // up WITHOUT exposing any secret values. Useful after a deploy to confirm
 // KV and push are actually configured.
@@ -21,6 +22,7 @@ export async function GET() {
     cronMode: process.env.CRON_SECRET ? 'secret' : 'degraded',
     // True when at least one sync ID may call the paid AI routes. The IDs stay server-side.
     aiAllowlist: aiAllowlistConfigured(),
+    aiProviders: aiProviderStatus(),
     env: process.env.NODE_ENV || 'unknown',
   });
 }
